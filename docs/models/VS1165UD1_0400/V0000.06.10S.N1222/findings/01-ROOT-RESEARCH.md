@@ -7,7 +7,7 @@ SPDX-License-Identifier: MIT
 "To Root or To Not"
 
 ## Background
-I had originally found a Twitter post on how someone had modded thier Smart TV with just using AI, and then after I looked up more information I had found Alvidaa. The first ever modding for VIDAA TVs.
+I had originally found a Twitter post on how someone had modded thier Smart TV with just using AI, and then after I looked up more information I had found Alvidaa. One of the only documented root research for VIDAA that I know of.
 And later down the line I had discovered that VIDAA was not really "Private". Sending information to other streaming services and platforms. Also there was some mentions about Automatic Content Recognition (ACR). I don't know if Vidaa uses this but it was a potential concern. And I had kind of wanted to eliminate this because I mostly only use my TV for HDMI.
 
 At the beginning of this research, this model was totally not on the list for the models tested!
@@ -27,7 +27,7 @@ So the WebSDK method was not successful for me. Though I don't think my failed a
 
 I had then went into another method of IPK installation. But I had rechecked my availible JavaScript interfaces and it wasnt exposed to the Webkit. 
 
-This means that IPK was also BLOCKED too...
+This means that IPK wasnt availible in the normal browser I am afraid.
 
 Then I had tried to use the VIDAA DevKit, which is a secret app that you can install if you press a number combination on the Home Screen. 
 I wasn't able to use the DevKit as it requires a code from Vidaa themselves to use. So it was also BLOCKED for me since I was not a "developer" in Vidaas eyes.
@@ -52,8 +52,7 @@ When you gain root on a TV, you don't want any random IP to know and access this
 
 Rather than using password-based authentication, I opted to use Ed25519 public-key authentication, with the private key protected by a passphrase and stored on my computer.
 
-This means that only my computer would be able to access the TV, which is good enough.
-
+SSH authenticates the private key holder and for my use case its all I need.
 ## Root verification
 
 

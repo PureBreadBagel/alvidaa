@@ -255,7 +255,7 @@ However that doesn't mean that this TV doesnt support any cryptographic homebrew
 
 The Jitterentropy RNG! It measures the CPUs timing buffers as a source of randomness and it appears to contribute to the kernals entropy pool.
 
-It also includes a SHA-256 random bit generator which could be useful for any file validation purposes...
+It also includes a HMAC-SHA256 DRBG. 
 
 Speaking of entropy pools...
 
@@ -268,7 +268,7 @@ The following values were obtained from `/proc/sys/kernel/random/` during testin
 | Entropy pool size | 4096 bits |
 | Available entropy | 376 bits |
 
-The TV is fully capable of producing entropic bits for cryptographic purposes!!
+This usually means the system could possibly support cryptography, although I have not tested it here particularly.
 
 ### Findings
 
@@ -327,9 +327,62 @@ Several limitations were encountered during the development of the privacy and o
 
 The television's kernel and C library are considerably older than those used by contemporary Linux distributions...Meaning...
 
-***This type of Kernal suffers from the 2038 problem! Meaning once the date reaches 2038, the time integer will wrap back round to the negative!***
+### Year 2038 problem (Y2038)
 
+During testing, I discovered that the kernel's clock_gettime64
+system call returned -38 (ENOSYS), indicating that the tested
+system call was not implemented.
+
+The stock glibc timestamp conversion also demonstrated the
+limitations of signed 32-bit timestamps.
+
+| Test | Result |
+| --- | --- |
+| Maximum signed 32-bit timestamp | 2038-01-19 03:14:07 UTC |
+| Overflowed 32-bit timestamp | 1901-12-13 20:45:52 UTC |
+| clock_gettime64 | ENOSYS |
+
+These results demonstrate a Year 2038 limitation in the tested
+legacy time interfaces. The television's actual system clock
+was not modified during testing.
+
+The behaviour of the entire VIDAA operating system after
+January 2038 remains untested.
+
+**Evidence status:** Community reported.
 ## Summary
 The TV is pretty capable of running quite a few amount of stuff! Knowing these hardware I hope future homebrew may be developed for these models!
 
 *And yes. It can run DOOM. I tried.*
+
+## Teardown
+
+The hardware investigation primarily consisted of read-only inspection of Linux system interfaces and offline analysis of previously acquired firmware backups.
+
+Additional diagnostic utilities were used from writable persistent storage without modifying the original firmware partitions.
+
+The television's system clock was not modified during Y2038 testing.
+
+## What this finding includes and leaves out
+
+### Included
+
+- CPU architecture and instruction extensions.
+- GPU and framebuffer specifications.
+- Memory and storage information.
+- Firmware and filesystem layout.
+- Hardware RNG and entropy research.
+- Linux environment and compatibility limitations.
+- Year 2038 research.
+
+### Not included
+
+- Proprietary firmware images or vendor binaries.
+- Device-specific identifiers or credentials.
+- Unverified hardware specifications.
+- Claims regarding cryptographic randomness quality.
+- Untested kernel modifications or firmware replacement procedures.
+
+**Evidence status:** Community reported. Unconfirmed hardware capabilities remain untested.
+
+**Contributed by [@PureBreadBagel](https://github.com/PureBreadBagel).**

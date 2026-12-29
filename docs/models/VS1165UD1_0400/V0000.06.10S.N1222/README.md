@@ -24,15 +24,20 @@ Further research contributed by [@PureBreadBagel](https://github.com/PureBreadBa
 | Research | Description |
 | --- | --- |
 | [Root research](findings/01-ROOT-RESEARCH.md) | Persistent root access and SSH integration |
-| [Hardware and firmware](findings/02-HARDWARE-AND-FIRMWARE.md) | CPU, GPU, memory, storage, RNG and firmware limitations |
-| [Alvidaa launcher](findings/03-ALVIDAA-LAUNCHER.md) | Native Lane 4 compatibility, persistent startup and automatic recovery |
+| [Hardware and firmware](findings/02-Hardware-and-firmware.md) | CPU, GPU, memory, storage, RNG and firmware limitations |
+| [Alvidaa launcher](findings/ALVIDAA-LAUNCHER.md) | Native Lane 4 compatibility, persistent startup and automatic recovery |
 
 **Evidence status:** Community reported.
 
-### Experimental native launcher
+### CPU identification
 
-![Experimental Alvidaa native launcher running on VIDAA U06.10](evidence/alvidaa-launcher.jpg)
+![CPU architecture and instruction extensions](evidence/cpu-identification.png)
 
+### Supervisor status
+
+![Experimental Alvidaa supervisor status](evidence/supervisor-status-redacted.png)
+
+This status snapshot shows the experimental supervisor's reported state at the time of capture; it is not by itself evidence of a successful cold boot.
 
 ## Initial preflight (historical)
 
@@ -61,29 +66,29 @@ RemoteNow pairing completed using `vidaa-control`. This does not imply the alvid
 
 ## Initial preflight status / limits (historical)
 
-Root access has **not been achieved**, but this device is **not proven unrootable**. Only the observed browser-based filesystem preflight failed; other chains are untested or inconclusive. The TV was not flashed or modified by a root payload.
+Root access was **not achieved during initial testing**, but this device was **not proven unrootable**. Only the observed browser-based filesystem preflight failed; other chains are untested or inconclusive. The TV was not flashed or modified by a root payload.
 
 ## Evidence
 
-The following photographs were captured during owner testing. Images are linked using relative paths and should be placed alongside this README.
+The following photographs were captured during initial owner testing. Images are stored in the `evidence/` directory and linked using relative paths.
 
 ### alvidaa recon v8 — browser filesystem tests
 
 The diagnostic completed, but its file reads returned `empty response from WebSDK_createFileRequest`. These results do not establish the cause of the failure or demonstrate that all root methods are blocked.
 
-![alvidaa recon v8 showing empty file-read responses](alvidaarecon.png)
+![alvidaa recon v8 showing empty file-read responses](evidence/alvidaarecon.png)
 
 ### IPK method — browser prerequisite check
 
 In the normal TV browser, `vowOS.service.syncExecute` was not exposed and the WebSocket attempt to `wss://localhost:9888` failed or was rejected. No IPK installation was attempted.
 
-![VIDAA IPK read-only prerequisite check results](vidaaIPKmethod.png)
+![VIDAA IPK read-only prerequisite check results](evidence/vidaaIPKmethod.png)
 
 ### VIDAA DevKit — device identifiers
 
 The DevKit information screen confirms `VS1165UD1_0400`, platform `MT9602_EU_A`, VIDAA `U06.10`, and firmware `V0000.06.10S.N1222`.
 
-![VIDAA DevKit showing model, platform, and firmware](vidaaDevkit_stripped.png)
+![VIDAA DevKit showing model, platform, and firmware](evidence/vidaaDevkit_stripped.png)
 
 ## What this guide includes and leaves out
 

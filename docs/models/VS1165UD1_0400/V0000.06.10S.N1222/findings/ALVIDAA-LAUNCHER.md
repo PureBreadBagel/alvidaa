@@ -208,7 +208,7 @@ If ALVIDAA launcher ever failed for any reason, I wanted to make sure that the T
 Rather than permanently replacing the original VIDAA launcher, the experimental implementation uses a separate supervisor to manage launcher ownership, monitor the replacement process and coordinate restoration of the original interface.
 
 # The custom Supervisor
-I made my own `alvidaa-supervisor` to make certain features possible.
+I adapted the `alvidaa-supervisor` to make certain features possible than from the original implementation. Since some of the features it requires is not on U6.
 
 - Process Monitoring. Detects a crash with the launcher.
 - Instances managment. Prevents two or more launchers running at the same time.
