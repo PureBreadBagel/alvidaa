@@ -168,7 +168,7 @@ Although these results demonstrate the feasibility of a native Alvidaa launcher 
 
 ## Persistent boot integration
 I had originally wanted persistent ALVIDAA because the Stock VIDAA launcher is very much bloated with streaming services that I personally won't ever use. 
-So I wanted to achieve an On Boot Alvidaa launcher, where whenever the TV boots, Alvidaa would launch as soon as the kernal had loaded its modules.
+So I wanted to achieve an on-boot Alvidaa launcher, where Alvidaa would automatically launch once the required VIDAA system services and graphics interfaces were ready.
 
 # Problems with development...
 

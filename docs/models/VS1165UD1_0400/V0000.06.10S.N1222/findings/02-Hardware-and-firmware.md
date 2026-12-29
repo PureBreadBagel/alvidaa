@@ -253,7 +253,7 @@ However that doesn't mean that this TV doesnt support any cryptographic homebrew
 | `jitterentropy_rng` | `jitterentropy_rng` | Randomness generation using variations in execution timing |
 | `stdrng` | `drbg_nopr_hmac_sha256` | HMAC-SHA256 deterministic random bit generator |
 
-The Jitterentropy RNG! It measures the CPUs timing buffers as a source of randomness and it appears to contribute to the kernals entropy pool.
+The Jitterentropy RNG! It uses variations in CPU execution timing as a source of randomness, although I haven't confirmed whether it contributes to the system-wide entropy pool
 
 It also includes a HMAC-SHA256 DRBG. 
 
