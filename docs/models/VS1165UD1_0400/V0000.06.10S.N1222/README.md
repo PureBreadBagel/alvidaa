@@ -15,6 +15,25 @@
 
 The internal model, platform, and firmware were read directly from the VIDAA DevKit information screen. The retail model was not established.
 
+## Additional research
+
+Following the initial unsuccessful rooting attempts, persistent root access and an experimental native Alvidaa launcher were successfully demonstrated on this model.
+
+Further research contributed by [@PureBreadBagel](https://github.com/PureBreadBagel):
+
+| Research | Description |
+| --- | --- |
+| [Root research](findings/01-ROOT-RESEARCH.md) | Persistent root access and SSH integration |
+| [Hardware and firmware](findings/02-HARDWARE-AND-FIRMWARE.md) | CPU, GPU, memory, storage, RNG and firmware limitations |
+| [Alvidaa launcher](findings/03-ALVIDAA-LAUNCHER.md) | Native Lane 4 compatibility, persistent startup and automatic recovery |
+
+**Evidence status:** Community reported.
+
+### Experimental native launcher
+
+![Experimental Alvidaa native launcher running on VIDAA U06.10](evidence/alvidaa-launcher.jpg)
+
+
 ## Initial preflight (historical)
 
 The following observations predate the successful root and native launcher follow-up below.
@@ -107,16 +126,12 @@ No firmware was flashed or modified during testing.
 | Platform | community reported | ARMv7 userspace, MTK9602 family; the native launcher is built for the device ABI. |
 | Persistent native launcher (Lane 4) | community reported | Experimental Toshiba U6 profile, supervisor and UI start on cold boot; startup traces report stock-owner stop, ownership granted and first frame. |
 | Boot integration | community reported | Existing owner-managed post-root startup hook in writable storage launches supporting services and the launcher; stock restoration and integrity checks are retained. |
-| Native YouTube and Home return | community reported | Native video playback and return to Alvidaa tested on-device. |
-| Runtime-directory fix | community reported | A startup failure reported an existing/uncreatable PID-shaped staging directory. A unique-directory allocation patch built for ARM and booted successfully; repeated Return to VIDAA regression coverage remains outstanding. The original failure did not record errno. |
-| Optional YouTube network gate | community reported | Experimental downstream gate observed closed at boot (uptime 6.41 s), opened during playback and closed after return to Alvidaa. IPv4 and IPv6 firewall counters showed traffic through the intended rules. |
-| Gate resource use | community reported | Two workers, combined RSS 3152 KiB, two threads and 8–9 open descriptors in three short samples; no observed RSS growth. Long-duration testing remains outstanding. |
-| Strict standby and crash guarantees | untested | Standby test showed a different kernel boot ID after wake. The userspace watchdog is not a kernel lease; simultaneous worker failure or suspension while networking remains active is not covered. |
+| Runtime-directory fix | community reported | A startup failure reported an existing/uncreatable PID-shaped staging directory. A unique-directory allocation patch built for ARM and booted successfully; repeated Return to VIDAA regression coverage remains outstanding. The original failure did not record errno. 
 | Upstream release compatibility / other models | untested | The downstream changes have not been ported or tested against current upstream; no general U6 compatibility claim. |
 
 ### Architecture and scope
 
-The owner obtained persistent root through a firmware-specific route; the exact method is withheld in this public report pending review under the repository publication policy. The earlier failed browser reads and inconclusive IPK prerequisites do not establish that all root paths were closed. Once root was available, the experimental native launcher was installed in writable storage, using a supervisor to coordinate stock UI ownership, native app hand-off and recovery. The persistent startup path, stock interlock and unique staging-directory fix are candidates for separate post-root product PRs. The existing stock native YouTube client and local filtering components are separate from the launcher port; neither the filtering implementation nor the network gate is proposed for merge here.
+The owner obtained persistent root through a firmware-specific route; the exact method is withheld in this public report pending review under the repository publication policy. The earlier failed browser reads and inconclusive IPK prerequisites do not establish that all root paths were closed. Once root was available, the experimental native launcher was installed in writable storage, using a supervisor to coordinate stock UI ownership, native app hand-off and recovery. The persistent startup path, stock interlock and unique staging-directory fix are candidates for separate post-root product PRs. 
 
 ### Teardown and recovery (follow-up)
 
@@ -126,5 +141,4 @@ The experimental installation retains stock VIDAA as its recovery target and kee
 
 - Port the Toshiba profile, supervisor interlock and unique staging-directory changes to current upstream as separate product changes, with emulator and hardware regression tests.
 - Repeat intentional Return to VIDAA, cold boot, fallback and uninstall tests.
-- Qualify pre-preload traffic ordering, standby with an active YouTube session and extended resource stability before treating the optional network gate as production-ready.
 - Review the root method privately with maintainers under the publication policy; no new executable exploit or persistence payload is included in this report.
