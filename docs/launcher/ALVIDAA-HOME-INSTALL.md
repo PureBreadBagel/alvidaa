@@ -1,6 +1,10 @@
 # Alvidaa Home — dedicated installation for the 55A6NV
 
-**Status:** installed and verified on 2026-11-19. The TV loaded `/`, connected to the `/ws` WebSocket, and received the launcher resources.
+**Status** · Compatibility<br>
+**Applies to** · 55A6NV with V0000.09.60L.Q0623 only<br>
+**Recovery** · [Uninstallation](#uninstallation)
+
+Installation verified on 2026-11-19. The TV loaded `/`, connected to the `/ws` WebSocket, and received the launcher resources.
 
 This procedure creates a `vidaa-home` entry in the TV's web registry and points it to the URL defined by `serverUrl` in `server/config.json`. It uses the installed Fetcher/FaaS, whose UID (`314`) owns `/APPS/websdk/Appinfo.json` on this TV. Therefore, it does not require the root `postinst` proven during the investigation.
 

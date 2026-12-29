@@ -40,7 +40,7 @@ import paho.mqtt.client as mqtt
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEYS = os.path.join(HERE, "keys")
 TOKENS_FILE = os.path.join(KEYS, "tokens.json")
-HOST = os.environ.get("HISENSE_HOST", "")
+HOST = os.environ.get("HISENSE_HOST") or os.environ.get("TV_HOST", "")
 PIN_ARG = None
 
 # --- credential derivation (VIDAA dynamic auth) ------------------------------
@@ -430,6 +430,7 @@ def pair(host=None, pin_arg=None, brand=None, mac_case=None):
         print("FAILED: no profile produced tokens. See tv/vidaa/README (cert requirements).")
         sys.exit(4)
 
+    os.makedirs(KEYS, mode=0o700, exist_ok=True)
     with open(TOKENS_FILE, "w") as f:
         json.dump(tokens, f, indent=2)
     os.chmod(TOKENS_FILE, 0o600)
@@ -440,8 +441,8 @@ def pair(host=None, pin_arg=None, brand=None, mac_case=None):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Pair with a VIDAA TV and capture long-lived tokens.")
-    parser.add_argument("host", nargs="?", default=os.environ.get("HISENSE_HOST", ""),
-                        help="TV IP address (or set HISENSE_HOST)")
+    parser.add_argument("host", nargs="?", default=(os.environ.get("HISENSE_HOST") or os.environ.get("TV_HOST", "")),
+                        help="TV IP address (or set TV_HOST / HISENSE_HOST)")
     parser.add_argument("pin", nargs="?", default=None,
                         help="4-digit PIN shown on the TV (prompts on stdin if omitted)")
     parser.add_argument("--brand", default=None,

@@ -1,31 +1,36 @@
-# Documentation map
+# Documentation
 
-The repository root is the launcher product. Root research is filed by model
-and firmware, with cross-model material kept separate.
+## Choose a launcher
 
-**Rendered site:** <https://carteakey.github.io/alvidaa/> — the same pages with
-a filterable index. Generated from this tree by
-[`../scripts/gen-site.py`](../scripts/gen-site.py); nothing is duplicated.
+Use the [Compatibility Explorer](compatibility.md) or [full table](research/TESTED-MODELS.md) to find your exact
+model and firmware. Read [security and recovery precautions](../SECURITY.md)
+before making changes.
 
-| Directory | What lives there |
+| Goal | Guide |
 |---|---|
-| [`models/`](models/README.md) | Model- and firmware-specific root guides, evidence and modding notes. Start with the exact model **and** firmware string. |
-| [`research/`](research/) | Cross-model material: the firmware inventory, method catalogue, tested-models guide and the patched-firmware playbook. |
-| [`launcher/`](launcher/) | Two-lane launcher architecture ([LANES.md](launcher/LANES.md)): Lane 1 no-root deployment (`DEPLOY.md`, `ALVIDAA-HOME-INSTALL.md`), Lane 4 DirectFB flagship (`DIRECTFB-NATIVE-LAUNCHER.md`), and legacy daemon notes. |
-| [`project/`](project/) | The project story and the AI prompt ladder. |
-| [`../tools/`](../tools/) | Pairing, installers, Lane 3 compatibility fallback (`launcher-host/`), [Homebrew Channel](../tools/homebrew/README.md), [vidaa-su](../tools/vidaa-su/README.md), and build helpers. |
+| Keep the TV on stock firmware | [External Launcher setup](launcher/EXTERNAL-LAUNCHER.md) · [Interactive demo](demo.md) · [Pi service](launcher/DEPLOY.md) |
+| Run on a supported rooted TV | [Native Launcher setup](launcher/NATIVE-LAUNCHER.md) · [DirectFB reference](launcher/DIRECTFB-NATIVE-LAUNCHER.md) |
+| Maintain a 55A6NV on V0000.09.60L.Q0623 | [Install or remove](launcher/ALVIDAA-HOME-INSTALL.md) · [Change server](launcher/ALVIDAA-HOME-SERVER-MIGRATION.md) |
+| Explore apps | [Homebrew Channel](../tools/homebrew/README.md) |
+| Find recovery instructions | [External Launcher](launcher/EXTERNAL-LAUNCHER.md#return-to-stock-home) · [Native Launcher](launcher/NATIVE-LAUNCHER.md#restore-stock-home) |
 
-## Where to start
+## Development
 
-| If you want to… | Read |
+Start with the [architecture](launcher/LANES.md) and [contribution guide](../CONTRIBUTING.md).
+
+| Component | Source and reference |
 |---|---|
-| replace your home screen, no root (Lane 1) | [Getting started (Lane 1)](../README.md#quickstart--the-launcher) · [09.60+ install](launcher/ALVIDAA-HOME-INSTALL.md) · [Pi/systemd deploy](launcher/DEPLOY.md) |
-| replace your home screen, rooted flagship (Lane 4) | [DirectFB native launcher](launcher/DIRECTFB-NATIVE-LAUNCHER.md) · [Two-lane architecture](launcher/LANES.md) |
-| root the TV | [`models/`](models/README.md) — match model **and** firmware, then [`../SECURITY.md`](../SECURITY.md) |
-| see what works on which TV | [the tested-model matrix](../README.md#tested-models), [`research/TESTED-MODELS.md`](research/TESTED-MODELS.md), and [`research/EXPLOITS.md`](research/EXPLOITS.md) |
-| sideload native apps / tiles | [VIDAA Homebrew Channel](../tools/homebrew/README.md) |
-| report your TV | [`research/TESTED-MODELS.md`](research/TESTED-MODELS.md) — PR, not issue |
-| understand how it was found | [`project/STORY.md`](project/STORY.md) and the [prompt ladder](project/HACK-YOUR-OWN.md) |
+| External Launcher | [TV web files](../launcher/README.md) · [Python server](../server/) |
+| Native Launcher | [DirectFB, supervisor and emulator](../backends/directfb-launcher/README.md) · [Executable launchers](launcher/EXECUTABLE-LAUNCHER-LAYER.md) |
+| Legacy Native Home | [Compatibility implementations](../tools/launcher-host/IMPLEMENTATIONS.md) |
+| On-TV Bridge | [Go daemon](../bridge/README.md) · [Deployment](launcher/BRIDGE_DEPLOY.md) |
+| Utilities and add-ons | [Tools index](../tools/README.md) |
+
+## Research and community
+
+- [Model and firmware guides](models/README.md) · [Report a TV](../CONTRIBUTING.md#report-your-tv)
+- [Publication policy](DISCLOSURE.md) · [Project history](project/STORY.md)
+- [Contributors](../CONTRIBUTORS.md) · [Documentation decisions](project/DOCUMENTATION.md)
 
 ## Cross-model references
 

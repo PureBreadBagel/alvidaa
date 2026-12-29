@@ -1,5 +1,6 @@
 server/keys/
 server/iconcache/
+.env
 server/recon-report*.json
 launcher/recon-captures/
 server/.paired

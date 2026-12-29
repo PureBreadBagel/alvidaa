@@ -34,6 +34,10 @@ import urllib.parse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import paho.mqtt.client as mqtt
+if __package__:
+    from .weather import feed as weather_feed
+else:
+    from weather import feed as weather_feed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONCACHE = os.path.join(HERE, "iconcache")
@@ -46,8 +50,26 @@ RECON_FILE = os.path.join(HERE, "recon-report.json")
 HOMEBREW_CATALOG_FILE = os.path.join(HERE, "..", "tools", "homebrew", "catalog.json")
 CONFIG_WRITE_LOCK = threading.Lock()
 WATCHER_DELAY_MAX = 60
-HOST = sys.argv[1] if (__name__ == "__main__" and len(sys.argv) > 1) else os.environ.get("HISENSE_HOST", "")
-PORT = int(sys.argv[2]) if (__name__ == "__main__" and len(sys.argv) > 2) else 8765
+def _resolve_port(argv=None, env=None):
+    args = sys.argv if argv is None else argv
+    environ = os.environ if env is None else env
+    if __name__ == "__main__" and len(args) > 2:
+        return int(args[2])
+    raw = (environ.get("ALVIDAA_PORT") or "").strip()
+    if raw:
+        port = int(raw)
+        if not 1 <= port <= 65535:
+            raise ValueError(f"ALVIDAA_PORT out of range: {port}")
+        return port
+    return 8765
+
+
+HOST = (
+    sys.argv[1]
+    if (__name__ == "__main__" and len(sys.argv) > 1)
+    else (os.environ.get("HISENSE_HOST") or os.environ.get("TV_HOST", ""))
+)
+PORT = _resolve_port()
 MQTT_PORT = 36669
 LEGACY_DEVICE = "VIDAALAUNCHER$normal"
 
@@ -406,6 +428,11 @@ def configured_server_urls():
 
 def tls_context():
     cert, key = cert_paths()
+    if not (os.path.isfile(cert) and os.path.isfile(key)):
+        raise FileNotFoundError(
+            f"Missing TV client certificate/key ({cert}, {key}). "
+            "Run `python3 server/setup.py` or see docs/launcher/EXTERNAL-LAUNCHER.md."
+        )
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
@@ -1008,6 +1035,10 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+
+        if u.path == "/api/weather":
+            forecast = weather_feed.get()
+            return self._json(forecast if forecast else {"error": "Weather unavailable"}, 200 if forecast else 503)
 
         if u.path == "/api/watcher":
             try:

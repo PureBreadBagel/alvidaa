@@ -1,6 +1,9 @@
 # alvidaa v2 — launcher replacement on rooted VIDAA
 
-Status: planning (root landed Oct 2026 — see FINDINGS.md §10 for the recon
+**Status** · Historical<br>
+**Applies to** · Early design, see [current architecture](LANES.md)
+
+Original planning notes (root landed Oct 2026 — see FINDINGS.md §10 for the recon
 story; §10.12 for the toolbox inventory). This document is the launcher-side
 plan and the design for moving alvidaa from a Pi-hosted web app to a native
 boot-time home. Ownership: this document and everything under `launcher/` +

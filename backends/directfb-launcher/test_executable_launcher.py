@@ -656,6 +656,11 @@ class SupervisorHarness:
         self.startgui = tmp / "startgui.sh"
         self.startgui.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         self.startgui.chmod(0o755)
+        # The default lives in the host's /usr/local/bin, which is world-writable on
+        # GitHub runners; the supervisor rightly refuses to trust it.
+        self.secure_exec = tmp / "secure_exec"
+        self.secure_exec.write_text('#!/bin/sh\nshift\nexec "$1"\n', encoding="utf-8")
+        self.secure_exec.chmod(0o755)
         self.boot_id = tmp / "boot_id"
         self.boot_id.write_text("test-boot-id-1234\n", encoding="utf-8")
         self.mountinfo = tmp / "mountinfo"
@@ -692,6 +697,7 @@ class SupervisorHarness:
             "--test-boot-id", str(self.boot_id),
             "--test-mountinfo", str(self.mountinfo),
             "--test-startgui", str(self.startgui),
+            "--test-secure-exec", str(self.secure_exec),
             "--test-hisense-exe", str(self.stock_bin),
             "--test-sim-mount", str(self.sim_mount),
             "--test-app-root", str(self.app_root),
@@ -726,7 +732,7 @@ class SupervisorHarness:
                         return ev
             time.sleep(0.05)
         with self._lock:
-            seen = [e.get("stage") for e in self.events]
+            seen = list(self.events)
         raise TimeoutError(f"timed out waiting for stage={stage!r}; seen={seen}")
 
     def stop(self) -> None:

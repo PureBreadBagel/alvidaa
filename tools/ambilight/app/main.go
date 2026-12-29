@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+// On-TV Ambilight: captures the screen, drives the LED board and serves the
+// settings page on loopback.
+package main
+
+import (
+	"context"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"flag"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const captureLibraries = "/usr/local/lib/:/opt/lib:/lib:/basic/lib:/vendor/lib:/vendor/lib/appipc:" +
+	"/vendor/lib/utopia:/vendor/lib/utopia/mi_ipc_client:/vendor/lib/directfb:/mslib"
+
+//go:embed index.html
+var page []byte
+
+type state struct {
+	Config   config   `json:"config"`
+	Defaults config   `json:"defaults"`
+	Total    int      `json:"total"`
+	MaxTotal int      `json:"maxTotal"`
+	MaxSide  int      `json:"maxSide"`
+	BoardOK  bool     `json:"boardOk"`
+	Board    string   `json:"board"`
+	Picture  bool     `json:"picture"`
+	Sound    bool     `json:"sound"`
+	BPM      int      `json:"bpm"`
+	FPS      int      `json:"fps"`
+	Test     bool     `json:"test"`
+	Layout   [][3]int `json:"layout"` // side, clockwise index, side count
+	Colors   string   `json:"colors"`
+}
+
+func (e *engine) state() state {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.viewer = time.Now()
+	s := state{Config: e.cfg, Defaults: defaults(), Total: e.cfg.total(), MaxTotal: maxTotal, MaxSide: maxPerSide,
+		BoardOK: e.boardOK, Board: e.boardMsg, Picture: time.Since(e.frameAt) < frameMaxAge, Sound: time.Since(e.soundAt) < frameMaxAge, FPS: e.fps, Test: e.test,
+		Layout: [][3]int{}}
+	if s.Sound && e.rhythm.period > 0 {
+		s.BPM = int(time.Minute.Seconds()/e.rhythm.period.Seconds() + 0.5)
+	}
+	for _, l := range e.leds {
+		s.Layout = append(s.Layout, [3]int{l.side, l.index, l.count})
+	}
+	s.Colors = hex.EncodeToString(toBytes(e.shown, 100))
+	return s
+}
+
+func (e *engine) handler() http.Handler {
+	mux := http.NewServeMux()
+	reply := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(e.state())
+	}
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(page)
+	})
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) { reply(w) })
+	mux.HandleFunc("POST /api/config", func(w http.ResponseWriter, r *http.Request) {
+		var c config
+		if !decode(w, r, &c) {
+			return
+		}
+		if err := e.set(c); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		reply(w)
+	})
+	mux.HandleFunc("POST /api/test", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ On bool }
+		if !decode(w, r, &body) {
+			return
+		}
+		e.mu.Lock()
+		e.test, e.viewer = body.On, time.Now()
+		e.mu.Unlock()
+		reply(w)
+	})
+	// Other pages in the TV browser must not reach the settings.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.Host)
+		origin := r.Header.Get("Origin")
+		if err != nil || host != "127.0.0.1" || origin != "" && origin != "http://"+r.Host {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func decode(w http.ResponseWriter, r *http.Request, into any) bool {
+	if r.Header.Get("Content-Type") != "application/json" {
+		http.Error(w, "JSON only", http.StatusUnsupportedMediaType)
+		return false
+	}
+	d := json.NewDecoder(io.LimitReader(r.Body, 4096))
+	d.DisallowUnknownFields()
+	if err := d.Decode(into); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func main() {
+	addr := flag.String("addr", "127.0.0.1:8871", "listen address")
+	path := flag.String("config", "config.json", "settings file")
+	capture := flag.String("capture", "./hui-capabilities", "capture program")
+	audio := flag.String("audio", "./audio-levels", "program that reports the loudness of the TV's sound")
+	serial := flag.String("serial", "", "serial port (default: find the CH340 board)")
+	powerLog := flag.String("power-log", "/var/log/log.txt", "vendor log that shows the backlight switching")
+	flag.Parse()
+	log.SetFlags(log.LstdFlags)
+
+	device := findBoard
+	if *serial != "" {
+		device = func() string { return *serial }
+	}
+	e := newEngine(*path, []string{*capture, "--stream", "0"}, device)
+	e.audioCmd = []string{*audio}
+	listener, err := net.Listen("tcp", *addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var wg sync.WaitGroup
+	for _, f := range []func(context.Context){e.output, e.capture, e.listen, func(ctx context.Context) { e.power(ctx, *powerLog) }} {
+		wg.Add(1)
+		go func() { defer wg.Done(); f(ctx) }()
+	}
+	server := &http.Server{Handler: e.handler(), ReadHeaderTimeout: 5 * time.Second}
+	go server.Serve(listener)
+	log.Printf("Ambilight ready on http://%s/", *addr)
+	for sleep(ctx, time.Second) {
+		e.saveIfDirty() // at most one write per second while a key is held
+	}
+	server.Close()
+	wg.Wait()
+	e.saveIfDirty()
+}

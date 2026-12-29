@@ -2,7 +2,7 @@
 """Render the firmware inventory (docs/research/inventory.json) into the human tables.
 
 Updates, between generated markers:
-  - README.md:                              the tested-models matrix
+  - README.md:                              build and guide counts
   - docs/research/10-patched-firmware-playbook.md:       the generation status table
   - docs/research/TESTED-MODELS.md:         the full matrix + the per-unit status detail
 
@@ -60,39 +60,20 @@ def attribution(f):
     names = f.get("tested_by", [])
     return ", ".join(format_contributor(u) for u in names) if names else "community report (name pending)"
 
-def readme_table(fw):
-    """Compact matrix for the README.
-
-    The README column is narrow on GitHub, so the full ten-column table wraps
-    into an unreadable mess there. This keeps the four things a reader
-    actually scans for; the detailed table lives in TESTED-MODELS.md.
-    """
-    cols = "| Model | Firmware | Launcher | Root | Tested by |"
-    sep = "| --- | --- | --- | --- | --- |"
-    rows = [
-        "| {model} | {id} | {launcher} | {root} | {by} |".format(
-            model=esc(short_model(f["model"])), id=esc(f["id"]),
-            launcher=short_cap(f["capabilities"].get("launcher", "untested")),
-            root=short_cap(f["capabilities"].get("root", "untested")),
-            by=attribution(f))
-        for f in fw
-    ]
-    return "\n".join([cols, sep] + rows)
-
-
 def tested_models_table(fw):
     """Full matrix for TESTED-MODELS.md, where there is room to read it."""
-    cols = "| Model | Region | SoC | VIDAA OS | Firmware | `transport_protocol` | Browser | Launcher | DirectFB | Root chain | Tested by |"
-    sep = "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    cols = "| Model | Region | SoC | VIDAA OS | Firmware | `transport_protocol` | Browser | External Launcher | Native Launcher (DirectFB) | Legacy Native Home | Root chain | Tested by |"
+    sep = "|" + " --- |" * (cols.count("|") - 1)
     rows = [
         "| {model} | {region} | {soc} | {vidaa_os} | {id} | {tp} | {browser} | "
-        "{launcher} | {directfb} | {root} | {by} |".format(
+        "{launcher} | {directfb} | {native_home} | {root} | {by} |".format(
             model=esc(f["model"]), region=esc(f.get("region", "?")),
             soc=esc(f["soc"]), vidaa_os=esc(f.get("vidaa_os", "?")),
             id=esc(f["id"]), tp=esc(f.get("transport_protocol", "?")),
             browser=esc(f.get("browser", "?")),
             launcher=f["capabilities"].get("launcher", "untested"),
             directfb=f["capabilities"].get("directfb", "untested"),
+            native_home=f["capabilities"].get("native_home", "untested"),
             root=f["capabilities"].get("root", "untested"),
             by=attribution(f))
         for f in fw
@@ -123,19 +104,6 @@ def tested_models_detail(fw, legend):
     return "\n\n".join(blocks)
 
 
-def short_model(model):
-    """Drop the parenthetical aliases: the README needs the name, not the essay."""
-    return model.split(" (")[0].strip()
-
-
-def short_cap(value):
-    """One word for the README: the first token, with the detail left behind."""
-    v = str(value).strip()
-    if not v:
-        return "untested"
-    head = v.split(" (")[0].split(",")[0].strip()
-    return head if len(head) <= 28 else head[:27] + "\u2026"
-
 def playbook_table(fw):
     cols = "| Generation | SoC | Traversal (`../`) | `fileWrite` | Identity gate | euladpp | Root | Source |"
     sep = "| --- | --- | --- | --- | --- | --- | --- | --- |"
@@ -160,16 +128,11 @@ def replace_between(text, start, end, new):
 
 
 def sync_counts(text, builds, guides):
-    text = re.sub(
-        r"(<!-- COUNT:BUILDS -->).*?(<!-- /COUNT:BUILDS -->)",
-        rf"\g<1>{builds}\g<2>",
-        text,
-    )
-    text = re.sub(
-        r"(<!-- COUNT:GUIDES -->).*?(<!-- /COUNT:GUIDES -->)",
-        rf"\g<1>{guides}\g<2>",
-        text,
-    )
+    for key, value in (("BUILDS", builds), ("GUIDES", guides)):
+        pattern = rf"(<!-- COUNT:{key} -->).*?(<!-- /COUNT:{key} -->)"
+        text, count = re.subn(pattern, rf"\g<1>{value}\g<2>", text)
+        if not count:
+            raise ValueError(f"Missing README count markers for {key}")
     return text
 
 
@@ -180,7 +143,7 @@ def main():
     guide_count = len(list((pathlib.Path(ROOT) / "docs" / "models").glob("*/*/README.md")))
 
     rd = open(README).read()
-    rd_new = sync_counts(replace_between(rd, *MARK, readme_table(fw)), len(fw), guide_count)
+    rd_new = sync_counts(rd, len(fw), guide_count)
     pb = open(PLAYBOOK).read()
     pb_new = replace_between(pb, *MARK, playbook_table(fw))
     tm = open(TESTED).read()

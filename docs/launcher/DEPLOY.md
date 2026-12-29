@@ -1,5 +1,9 @@
 # Deployment (the Pi)
 
+**Status** · Maintained<br>
+**Applies to** · External Launcher on Raspberry Pi with systemd<br>
+**Recovery** · [Return to stock Home](EXTERNAL-LAUNCHER.md#return-to-stock-home)
+
 Production home for the launcher server: a Raspberry Pi running
 `alvidaa.service` (systemd, `Restart=always`), listening on a fixed port
 (8770 here — 8765 was taken by another service; any port works, but note

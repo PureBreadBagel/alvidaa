@@ -1,5 +1,9 @@
 # Executable Launcher Layer (Lane 4)
 
+**Status** · Experimental<br>
+**Applies to** · Custom Native Launcher executables<br>
+**Recovery** · [Restore stock Home](NATIVE-LAUNCHER.md#restore-stock-home)
+
 Lane 4 supports **pluggable executable launchers** alongside the built-in
 `alvidaa-ui` binary. Instead of restricting launcher variants to compiled-in
 C++ themes inside `alvidaa/shell.cpp`, `alvidaa-supervisor` discovers launcher

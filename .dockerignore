@@ -1,0 +1,17 @@
+.git
+.env
+site
+firmware
+backends
+bridge
+docs
+tools/*
+!tools/homebrew
+!tools/homebrew/catalog.json
+server/keys
+server/venv
+server/iconcache
+server/recon-report*.json
+**/__pycache__
+**/*.pyc
+.DS_Store

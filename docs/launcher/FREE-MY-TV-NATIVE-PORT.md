@@ -1,5 +1,8 @@
 # Free My TV → native VIDAA Home plan
 
+**Status** · Historical<br>
+**Applies to** · Initial Free My TV port
+
 > This page records the **first, simplified offline adaptation**, not verified
 > one-for-one upstream parity. The actual pinned web interface now runs in a
 > reversible on-TV trial. Follow the [web parity status and acceptance gates](FREE-MY-TV-WEB-PARITY.md)

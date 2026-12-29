@@ -1,5 +1,8 @@
 # Home UI internals — the stock `hisenseUI` bundles
 
+**Status** · Compatibility<br>
+**Applies to** · Stock Home reference for Legacy Native Home
+
 > Static reference for R6 (native DOM launcher inside the home engine).
 > Everything here is derived from the pristine vendor tree by reading minified
 > sources — no TV writes, no live probing. Behavior claims are marked as such;

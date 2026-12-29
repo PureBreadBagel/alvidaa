@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambilight Preview</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101113; color: #eef0f4; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 28px; }
+main { width: min(1120px, 100%); }
+header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); font-weight: 650; letter-spacing: -.04em; }
+.subtitle { margin: 8px 0 0; color: #a0a5ae; font-size: 14px; }
+.status { display: flex; align-items: center; gap: 9px; color: #c4c8ce; font-size: 14px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #e0ae61; }
+.status.live .dot { background: #66e4a0; box-shadow: 0 0 10px #66e4a0; }
+.view { display: flex; gap: 24px; flex-wrap: wrap; margin-top: 20px; }
+.stage { margin: 16px 0 24px; border: 1px solid #292c31; border-radius: 18px; background: #17191c; overflow: hidden; }
+canvas { display: block; width: 100%; aspect-ratio: 16/10; }
+footer { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.metrics { display: flex; gap: 24px; flex-wrap: wrap; }
+.metric { color: #a0a5ae; font-size: 12px; }
+.metric strong { display: block; color: #f0f2f5; font-size: 20px; font-weight: 600; margin-top: 5px; }
+label { font-size: 13px; color: #c4c8ce; display: flex; gap: 8px; align-items: center; }
+input { accent-color: #b7caff; }
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Ambilight preview</h1><p class="subtitle">Clockwise NeoPixel layout · live RGB stream</p></div><div class="status" id="status"><span class="dot"></span><span id="statusText" role="status">Connecting…</span></div></header>
+<div class="view"><label><input id="back" type="checkbox"> View from behind the TV (use this while gluing)</label><label><input id="numbers" type="checkbox" checked> LED numbers and start point</label></div>
+<div class="stage"><canvas id="screen" role="img" aria-label="TV outline with individual LED colors around its edges"></canvas></div>
+<footer><div class="metrics"><div class="metric">Pixels<strong id="count">—</strong></div><div class="metric">Frames / sec<strong id="fps">0</strong></div><div class="metric">UDP input<strong id="port">—</strong></div></div><label><input id="brightness" type="checkbox" checked> <span id="brightnessLabel">Arduino brightness</span></label><label><input id="hold" type="checkbox"> Hold last capture</label></footer>
+</main>
+<script>
+(async () => {
+  const canvas = document.querySelector('#screen');
+  const ctx = canvas.getContext('2d');
+  const brightness = document.querySelector('#brightness');
+  const hold = document.querySelector('#hold');
+  hold.checked = new URLSearchParams(location.search).get('hold') === '1';
+  const numbers = document.querySelector('#numbers');
+  const back = document.querySelector('#back');
+  back.checked = new URLSearchParams(location.search).get('back') === '1';
+  const status = document.querySelector('#status');
+  const statusText = document.querySelector('#statusText');
+  const config = await fetch('/config').then(r => r.json());
+  const counts = config.counts;
+  const count = counts.reduce((a, b) => a + b, 0);
+  document.querySelector('#count').textContent = count;
+  document.querySelector('#port').textContent = config.udpPort;
+  document.querySelector('#brightnessLabel').textContent = `Arduino brightness (${config.brightness}/255)`;
+  let rgb = new Uint8Array(count * 3);
+  let frames = 0;
+  let lastFrame = null;
+  let live = false;
+  function draw() {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const scale = window.devicePixelRatio || 1;
+    const pixelWidth = Math.round(width * scale), pixelHeight = Math.round(height * scale);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth; canvas.height = pixelHeight;
+    }
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const w = Math.min(width * .78, height * .78 * 16 / 9), h = w * 9 / 16;
+    const x = (width - w) / 2, y = (height - h) / 2;
+    const radius = Math.max(1.2, Math.min(5, w / Math.max(1, counts[0], counts[2]) * .32, h / Math.max(1, counts[1], counts[3]) * .32));
+    const gap = radius + 7;
+    const leds = [];
+    let index = 0;
+    for (let side = 0; side < 4; side++) {
+      for (let i = 0; i < counts[side]; i++, index++) {
+        const t = (i + .5) / counts[side];
+        const positions = [[x + t*w, y-gap], [x+w+gap, y+t*h], [x+(1-t)*w, y+h+gap], [x-gap, y+(1-t)*h]];
+        let [px, py] = positions[side];
+        if (back.checked) px = width - px; // seen from behind, left and right swap
+        const channels = Array.from(rgb.subarray(index*3, index*3+3), v => brightness.checked && config.brightness < 255 ? Math.floor(v * (config.brightness + 1) / 256) : v);
+        leds.push({px, py, channels, side, first: i === 0, last: i === counts[side] - 1});
+      }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (const {px, py, channels} of leds) {
+      if (!channels.some(Boolean)) continue;
+      const glow = Math.max(18, w * .045);
+      const gradient = ctx.createRadialGradient(px, py, 0, px, py, glow);
+      gradient.addColorStop(0, `rgba(${channels.join(',')},.42)`);
+      gradient.addColorStop(1, `rgba(${channels.join(',')},0)`);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(px-glow, py-glow, glow*2, glow*2);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#090a0c';
+    ctx.strokeStyle = '#393c42';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#3e434b';
+    ctx.font = `${Math.max(11, w / 55)}px system-ui`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(back.checked ? 'BACK OF THE TV' : 'FRONT OF THE TV (SCREEN)', width/2, height/2);
+    if (numbers.checked) drawGuide(leds, x, y, w, h, radius);
+    for (const {px, py, channels} of leds) {
+      ctx.fillStyle = channels.some(Boolean) ? `rgb(${channels.join(',')})` : '#24262a';
+      ctx.beginPath(); ctx.arc(px, py, radius, 0, Math.PI*2); ctx.fill();
+    }
+  }
+  // LED numbers, the gluing start point and the direction, all inside the canvas.
+  function drawGuide(leds, x, y, w, h, radius) {
+    const flip = back.checked ? -1 : 1;
+    const out = [[0, -1], [flip, 0], [0, 1], [-flip, 0]];
+    const along = [[flip, 0], [0, 1], [-flip, 0], [0, -1]];
+    const size = Math.max(9, Math.min(13, w / 75));
+    leds.forEach(({px, py, side, first, last}, i) => {
+      const number = i + 1;
+      const next = leds[i + 1] || leds[i - 1] || {px: px + 99, py};
+      const pitch = Math.max(Math.abs(next.px - px), Math.abs(next.py - py));
+      if (pitch < size * 1.7 && !first && !last && number % 5) return;
+      ctx.font = `${first || last ? 700 : 400} ${size}px system-ui`;
+      ctx.fillStyle = first || last ? '#ffffff' : '#a4aab3';
+      ctx.fillText(number, px + out[side][0] * (radius + size), py + out[side][1] * (radius + size * .9));
+    });
+    ctx.font = `600 ${size + 1}px system-ui`;
+    const names = ['Top', back.checked ? 'Left' : 'Right', 'Bottom', back.checked ? 'Right' : 'Left'];
+    let start = 1;
+    counts.forEach((n, side) => {
+      if (!n) return;
+      const inset = side % 2 ? w * .1 : h * .1;
+      const cx = x + w/2 + out[side][0] * (w/2 - inset), cy = y + h/2 + out[side][1] * (h/2 - inset);
+      const [dx, dy] = along[side];
+      ctx.fillStyle = '#c4c8ce';
+      ctx.fillText(`${names[side]}: ${start}–${start + n - 1} (${n})`, cx, cy);
+      const ay = cy + size * 1.8;
+      ctx.strokeStyle = ctx.fillStyle = '#7fb2ff'; ctx.lineWidth = 2;
+      const len = side % 2 ? size * 1.1 : size * 2.5;
+      const my = side % 2 ? ay + len / 2 : ay;
+      ctx.beginPath(); ctx.moveTo(cx - dx*len, my - dy*len); ctx.lineTo(cx + dx*len, my + dy*len); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + dx*(len+7), my + dy*(len+7));
+      ctx.lineTo(cx + dx*len - dy*5, my + dy*len + dx*5); ctx.lineTo(cx + dx*len + dy*5, my + dy*len - dx*5); ctx.fill();
+      start += n;
+    });
+    const a = leds[0];
+    if (a) {
+      ctx.strokeStyle = ctx.fillStyle = '#ffb02e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(a.px, a.py, radius + 5, 0, Math.PI*2); ctx.stroke();
+      ctx.font = `700 ${size + 3}px system-ui`;
+      ctx.fillText('START HERE: DI end', a.px + flip * 55, a.py - radius - size * 3);
+    }
+  }
+  function setStatus(text, live = false) {
+    if (statusText.textContent !== text) statusText.textContent = text;
+    status.classList.toggle('live', live);
+  }
+  function receive(data) {
+    if (data.length !== rgb.length + 1) return;
+    live = Boolean(data[0]);
+    if (live) { lastFrame = data.subarray(1); frames++; }
+    updateDisplay();
+  }
+  function disconnected() {
+    live = false;
+    if (!hold.checked || !lastFrame) rgb = new Uint8Array(count * 3);
+    draw(); setStatus('Reconnecting…');
+  }
+  let polling = false;
+  async function poll() {
+    if (polling) return;
+    polling = true;
+    for (;;) {
+      try {
+        const response = await fetch('/frame');
+        if (!response.ok) throw new Error(response.status);
+        receive(new Uint8Array(await response.arrayBuffer()));
+        await new Promise(resolve => setTimeout(resolve, 45));
+      } catch (error) {
+        disconnected();
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+  }
+  function connect() {
+    let opened = false;
+    // Some browser setups block or stall the WebSocket; plain requests still work.
+    const fallback = setTimeout(() => { if (!opened) { ws.onclose = null; ws.close(); poll(); } }, 1500);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => { opened = true; clearTimeout(fallback); setStatus('Waiting for LED packets'); };
+    ws.onmessage = event => receive(new Uint8Array(event.data));
+    ws.onclose = () => {
+      clearTimeout(fallback);
+      disconnected();
+      if (opened) setTimeout(connect, 1000); else poll();
+    };
+    ws.onerror = () => ws.close();
+  }
+  function updateDisplay() {
+    const holding = !live && hold.checked && lastFrame;
+    rgb = live || holding ? lastFrame : new Uint8Array(count * 3);
+    setStatus(live ? 'Live' : holding ? 'Last capture (held)' : 'Waiting for LED packets', live);
+    draw();
+  }
+  new ResizeObserver(draw).observe(canvas.parentElement);
+  hold.addEventListener('change', updateDisplay);
+  for (const box of [brightness, numbers, back]) box.addEventListener('change', draw);
+  setInterval(() => { document.querySelector('#fps').textContent = frames; frames = 0; }, 1000);
+  draw(); connect();
+})().catch(error => { document.querySelector('#statusText').textContent = 'Preview unavailable'; console.error(error); });
+</script>
+</body>
+</html>

@@ -9,7 +9,7 @@ The repo tracks which Hisense VIDAA firmware generations are compatible
 with which capabilities (pairing, launcher, native Home / lane 3,
 DirectFB launcher / lane 4, file-bridge traversal/write, root) using a
 single source of truth: `docs/research/inventory.json`. Human tables
-(README tested-models matrix, playbook status table) are *generated* from
+(tested-models matrix, playbook status table) are *generated* from
 it — never hand-edit them.
 
 ## When a report arrives
@@ -27,8 +27,14 @@ is what tells the next owner where to dig.
 1. **Update `docs/research/inventory.json`.** One object per firmware generation
    (not per unit — dedupe same-generation reports by extending
    `tested_by`). Status vocabulary per capability, exactly:
-   `working | gated | closed | open | armed | achieved | blocked | untested | n-a`.
-   **One token per capability — never prose.** The measurement behind a token
+   `working | trial | partial | gated | closed | open | armed | achieved | blocked | untested | n-a`.
+   Reserve `launcher` for the External Launcher (Lane 1). A working result
+   requires a LAN-hosted launcher observation in `capability_detail.launcher`.
+   Pairing, test page delivery and the On-TV Bridge alone do not qualify.
+   Record Legacy Native Home under `native_home` and Native Launcher under `directfb`.
+   Use `trial` for a temporary run without verified persistent installation.
+   Use `partial` for incomplete functionality and describe the limits in
+   `capability_detail`. **One token per capability — never prose.** The measurement behind a token
    goes in the row's optional `capability_detail` object, keyed by the same
    capability names; `scripts/gen-inventory.py` renders it into
    `docs/research/TESTED-MODELS.md`, and `scripts/check.sh` fails on a value

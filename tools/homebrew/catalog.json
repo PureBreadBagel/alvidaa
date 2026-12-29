@@ -252,22 +252,23 @@
     },
     {
       "id": "alvidaa-ambilight",
-      "name": "Ambilight Grabber (HyperHDR / WLED)",
+      "name": "Ambilight LED Renderer (WLED / Arduino)",
       "category": "ambilight",
       "kind": "daemon",
       "evidence": "experimental",
       "arch": "armv7",
       "version": "0.1.0",
-      "summary": "PicCap-style on-TV screen grabber daemon blueprint: captures downscaled RGB via vendor display HAL and streams over LAN Flatbuffers/UDP to HyperHDR, Hyperion, or WLED.",
+      "summary": "LED renderer from tools/ambilight: turns RGB frames into edge colours for a WLED controller (UDP) or an Arduino/NeoPixel board (USB serial). For the complete on-TV Ambilight app on the 43A5FE, use tools/ambilight/app/install.sh instead.",
       "binary_name": "alvidaa-ambilight",
-      "build_source": "docs/research/11-screen-capture.md",
+      "build_source": "tools/ambilight/README.md",
       "requires": [
         "Root SSH access on the TV",
-        "User-built static ARMv7 grabber binary (--artifact) with matching --sha256",
-        "HyperHDR, Hyperion, or WLED receiver on LAN"
+        "Static ARMv7 renderer built with tools/ambilight/build.sh (--artifact) and its --sha256",
+        "WLED controller on the LAN, or an Arduino/NeoPixel board on a supported USB serial adapter",
+        "A separate source of RGB24 frames"
       ],
-      "limitations": "DRM-protected streaming apps (Netflix, Disney+, Crunchyroll) enforce Secure Video Path (SVP) and produce no capture frames; YouTube and unencrypted HDMI are capturable. HDR sources output raw PQ and require tone-mapping/LUT in HyperHDR. /dev/fb0 has no readback (ENODEV), so the daemon must use libHui/libcapture-screen rather than fbdev.",
-      "teardown": "Stops the alvidaa-ambilight daemon and removes the package directory, runtime PID file, and receipt."
+      "limitations": "This package installs only the renderer: no screen capture, autostart, settings page or tile. The complete app installer supports one 43A5FE firmware build and refuses others. Protected video (Netflix, Disney+, Crunchyroll) produces no picture. HDR sources need model-specific tone mapping. WLED output is limited to 490 LEDs.",
+      "teardown": "Removes the renderer, its package directory and receipt. The complete app has its own uninstall command: tools/ambilight/app/install.sh uninstall."
     },
     {
       "id": "minimal-exec",

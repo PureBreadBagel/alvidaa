@@ -1,12 +1,8 @@
 name: directfb-bundle
 
-# Cross-builds a portable ARMv7 DirectFB native launcher release bundle
-# (alvidaa-ui + alvidaa-supervisor + assets) using the clean-room Bootlin
-# ARMv7 runtime — no vendor TV firmware dump or model profile required.
-# Anyone can download the artifact and deploy with:
-#   python3 backends/directfb-launcher/tv-runner/install-standalone.py install \
-#     --bundle alvidaa-directfb-armv7.tar.gz --auto-hook \
-#     --host <tv-ip> --port 8008 --key <key> --known-hosts <kh> --execute
+# Builds the four ARMv7 release archives with the clean-room Bootlin runtime
+# (no vendor TV firmware dump or model profile required). On a v* tag it also
+# creates a draft GitHub release with the archives attached.
 
 on:
   workflow_dispatch:
@@ -22,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-armv7-bundle:
+  build-release-bundles:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +35,7 @@ jobs:
             pkg-config \
             librsvg2-bin \
             python3-pil \
+            fonts-noto-core \
             cmake \
             meson \
             ninja-build \
@@ -58,47 +55,36 @@ jobs:
           path: firmware/arm-runtime
           key: arm-runtime-${{ runner.os }}-${{ hashFiles('backends/directfb-launcher/tv-runner/setup-arm-runtime.py') }}
 
-      - name: Setup Bootlin ARMv7 runtime (if not cached)
-        run: |
-          python3 backends/directfb-launcher/tv-runner/setup-arm-runtime.py \
-            --output firmware/arm-runtime
+      - name: Build and verify all release archives
+        run: scripts/build-release.sh firmware/release
 
-      - name: Cross-build ARMv7 native UI
-        run: |
-          python3 backends/directfb-launcher/tv-runner/build-fmtv.py \
-            --native-ui \
-            --arm-runtime firmware/arm-runtime
-
-      - name: Cross-build ARMv7 supervisor
-        run: |
-          python3 backends/directfb-launcher/tv-runner/build-fmtv.py \
-            --supervisor \
-            --arm-runtime firmware/arm-runtime
-
-      - name: Prepare DirectFB static assets
-        run: |
-          python3 backends/directfb-launcher/tv-runner/prepare-assets.py \
-            --output firmware/directfb-launcher/assets \
-            --no-cjk
-
-      - name: Package portable ARMv7 release bundle
-        run: |
-          python3 backends/directfb-launcher/tv-runner/install-standalone.py package \
-            --output firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz
-          sha256sum firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz \
-            > firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz.sha256
-          cat firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz.sha256
-
-      - name: Verify bundle with install-standalone doctor
-        run: |
-          python3 backends/directfb-launcher/tv-runner/install-standalone.py doctor \
-            --bundle firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz
-
-      - name: Upload ARMv7 bundle artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: alvidaa-directfb-armv7
-          path: |
-            firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz
-            firmware/directfb-launcher/alvidaa-directfb-armv7.tar.gz.sha256
+          name: alvidaa-release-armv7
+          path: firmware/release/*-armv7.tar.gz*
           if-no-files-found: error
+
+  # Tags only: attach the archives to a draft. A person reviews the notes and publishes it.
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build-release-bundles
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: alvidaa-release-armv7
+          path: release
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::A release for $TAG already exists; leaving it unchanged."
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --draft --generate-notes --title "alvidaa $TAG" release/*

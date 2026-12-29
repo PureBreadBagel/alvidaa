@@ -1,0 +1,131 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+const (
+	maxPerSide = 150
+	maxTotal   = 300 // must not exceed ALVIDAA_LED_COUNT in the board firmware
+)
+
+// Sides are in clockwise order as seen from the front of the TV.
+const (
+	top = iota
+	right
+	bottom
+	left
+)
+
+type side struct {
+	Count int  `json:"count"` // LEDs glued on this side
+	On    bool `json:"on"`    // off keeps the LEDs in the count but dark
+}
+
+type config struct {
+	On          bool    `json:"on"`
+	Mode        string  `json:"mode"` // "screen", "color" or "music"
+	Color       string  `json:"color"`
+	Style       string  `json:"style"`       // music: "picture", "pulse", "spectrum" or "disco"
+	Sensitivity int     `json:"sensitivity"` // music, percent
+	Delay       int     `json:"delay"`       // music, milliseconds; negative is earlier
+	Brightness  int     `json:"brightness"`  // percent
+	Saturation  int     `json:"saturation"`  // percent, 100 leaves colours unchanged
+	Smoothing   int     `json:"smoothing"`   // percent of the previous frame kept
+	Sides       [4]side `json:"sides"`       // top, right, bottom, left
+	Corner      string  `json:"corner"`      // where the DI end is: tl, tr, br, bl
+	Clockwise   bool    `json:"clockwise"`   // seen from the front
+}
+
+func defaults() config {
+	return config{
+		On: true, Mode: "screen", Color: "#ffa050", Style: "picture", Sensitivity: 100,
+		Brightness: 50, Saturation: 100, Smoothing: 50,
+		Sides:  [4]side{{28, true}, {16, true}, {30, true}, {16, true}},
+		Corner: "tl", Clockwise: true,
+	}
+}
+
+var colorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func (c config) validate() error {
+	in := func(name string, v, lo, hi int) error {
+		if v < lo || v > hi {
+			return fmt.Errorf("%s must be %d..%d", name, lo, hi)
+		}
+		return nil
+	}
+	errs := []error{
+		in("brightness", c.Brightness, 1, 100),
+		in("saturation", c.Saturation, 0, 200),
+		in("smoothing", c.Smoothing, 0, 90),
+		in("sensitivity", c.Sensitivity, 20, 200),
+		in("delay", c.Delay, -200, 400),
+		in("total LEDs", c.total(), 0, maxTotal),
+	}
+	for _, s := range c.Sides {
+		errs = append(errs, in("LEDs on one side", s.Count, 0, maxPerSide))
+	}
+	if c.Mode != "screen" && c.Mode != "color" && c.Mode != "music" {
+		errs = append(errs, errors.New("unknown mode"))
+	}
+	if c.Style != "picture" && c.Style != "pulse" && c.Style != "spectrum" && c.Style != "disco" {
+		errs = append(errs, errors.New("unknown music style"))
+	}
+	if !colorPattern.MatchString(c.Color) {
+		errs = append(errs, errors.New("colour must be #rrggbb"))
+	}
+	if _, ok := corners[c.Corner]; !ok {
+		errs = append(errs, errors.New("unknown corner"))
+	}
+	return errors.Join(errs...)
+}
+
+func (c config) total() (n int) {
+	for _, s := range c.Sides {
+		n += s.Count
+	}
+	return n
+}
+
+// loadConfig falls back to the defaults, so a damaged file cannot stop the app.
+func loadConfig(path string) (config, error) {
+	c := defaults()
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err == nil {
+		err = json.Unmarshal(data, &c)
+	}
+	if err == nil {
+		err = c.validate()
+	}
+	if err != nil {
+		return defaults(), err
+	}
+	return c, nil
+}
+
+func (c config) save(path string) error {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(append(data, '\n'))
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}

@@ -1754,6 +1754,24 @@ static DFBResult create_graphics(IDirectFB** dfb) {
     if(r!=DFB_OK)*dfb=nullptr;
     return r==DFB_OK&&!*dfb?DFB_FAILURE:r;
 }
+// One DirectFB connection for the life of the process. Releasing the last
+// reference does not give back everything DirectFBCreate took: on MTK9602
+// (75A61GEVS) the 9th create in one process fails with 422552491, and retrying
+// does not help. Windows, layers and event buffers are still released per session.
+static IDirectFB* graphics_connection=nullptr;
+static DFBResult acquire_graphics(IDirectFB** dfb) {
+    *dfb=nullptr;
+    if(!graphics_connection){
+        IDirectFB* created=nullptr;DFBResult r=create_graphics(&created);
+        if(r!=DFB_OK)return r;
+        graphics_connection=created;
+    }else report("directfb-connection-reused");
+    *dfb=graphics_connection;return DFB_OK;
+}
+static DFBResult release_graphics() {
+    IDirectFB* dfb=graphics_connection;graphics_connection=nullptr;
+    return dfb?dfb->Release(dfb):DFB_OK;
+}
 #include "native_model_check.hpp"
 
 static bool tvd_write_fd3_json(const picojson::object& obj) {
@@ -2547,7 +2565,7 @@ int main(int argc,char** argv) {
         phase=GRAPHICS;report("graphics-starting");alarm(15);window_clean=false;
         IDirectFB* dfb=nullptr;
         if(!cancelled()) {
-            result=create_graphics(&dfb);
+            result=acquire_graphics(&dfb);
             if(result==DFB_OK){result=dfb->CreateInputEventBuffer(dfb,DICAPS_KEYS,DFB_TRUE,&input_events);if(result!=DFB_OK)input_events=nullptr;}
             if(result==DFB_OK&&input_events&&application->begin()) {
                 const launcher_clock clock={now_ms,cancelled,wait_ms,presented,released};
@@ -2594,7 +2612,6 @@ int main(int argc,char** argv) {
         alarm(5);
         if(input_events&&input_events->Release(input_events)!=DFB_OK)result=DFB_FAILURE;
         input_events=nullptr;
-        if(dfb&&dfb->Release(dfb)!=DFB_OK)result=DFB_FAILURE;
         if(!session)break;
         // A signal/focus loss racing graceful settlement must not acknowledge
         // graphics release or be converted into the ordinary Drawing stop path.
@@ -2627,6 +2644,7 @@ int main(int argc,char** argv) {
     source_home_armed=false;source_supervisor=nullptr;source_rpc=nullptr;
     source_owner.reset();source_model.reset();source_rpc_owner.reset();
 #endif
+    alarm(5);if(release_graphics()!=DFB_OK)result=DFB_FAILURE;alarm(0);
     application->finish();phase=UNREGISTERING;report("shutdown-starting");alarm(5);
     publish_callback_model(nullptr);
     model_service=nullptr;service_owner.reset();

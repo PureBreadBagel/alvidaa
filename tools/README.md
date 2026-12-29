@@ -1,11 +1,17 @@
-# tools/ — device and firmware tooling
+# Tools and add-ons
 
-This directory is the tooling half of the VIDAA research in this repository.
-It contains static firmware parsers, device-specific root helpers, and the
-publication guard used to keep secrets and device identifiers out of the tree.
-It is research code, not a supported product: expect hardcoded constants,
-model-specific paths, and scripts that assume you have read the matching model
-guide before running anything.
+| Component | Purpose |
+|---|---|
+| [Homebrew Channel](homebrew/README.md) | App catalogue and package management |
+| [Legacy Native Home](launcher-host/IMPLEMENTATIONS.md) | Compatibility launchers and shared assets |
+| [VIDAA adblocker](vidaa-adblocker/README.md) | Optional DNS filtering |
+| [vidaa-su](vidaa-su/README.md) | Optional device management on supported TVs |
+
+## Research utilities
+
+The firmware parsers and device-specific research helpers below can contain
+hardcoded constants and model-specific paths. Read the matching
+[model guide](../docs/models/README.md) before using them.
 
 The tools are deliberately split by layer. Firmware analysis does not need a
 TV. The HE40 and 100U7Q helpers do need one, and they only make sense on the

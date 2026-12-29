@@ -1,0 +1,7 @@
+#!/bin/sh
+# BusyBox runsv starts this and restarts it after an exit.
+cd /APPS/tiles/ambilight || exit 1
+B=/var/local/tvtools/busybox
+LOG=/tmp/alvidaa-ambilight.log
+if [ -f "$LOG" ] && [ "$("$B" wc -c < "$LOG")" -ge 65536 ]; then "$B" mv -f "$LOG" "$LOG.previous"; fi
+exec ./ambilight-app 2>> "$LOG"

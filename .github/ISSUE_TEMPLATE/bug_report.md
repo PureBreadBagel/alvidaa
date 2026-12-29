@@ -1,12 +1,12 @@
 ---
 name: Bug report
-about: Report a bug in the launcher, server, bridge, native Home, or DirectFB backend
+about: Report a bug in the External Launcher, Native Launcher, Legacy Native Home, On-TV Bridge, or Homebrew
 title: "bug: <short description>"
 ---
 
 ## Environment
 
-- **Lane / component:** (Lane 1 server / Lane 2 Go bridge / Lane 3 native Home / Lane 4 DirectFB / tooling)
+- **Component:** (External Launcher / Native Launcher / Legacy Native Home / On-TV Bridge / Homebrew / tooling)
 - **Model & firmware (if TV-side):**
 - **Repo commit or release:**
 

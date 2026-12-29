@@ -36,6 +36,16 @@ class PrepareAssetsTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, 'librsvg2-bin'):
                 MOD['check_rsvg_convert']()
 
+    def test_required_noto_fonts_fail_before_writing_output(self) -> None:
+        mod = runpy.run_path(str(SCRIPT))
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / 'assets'
+            with patch.dict(mod['prepare_assets'].__globals__, {
+                'NOTO_SEARCH_DIRS': (Path(td),), 'NOTO_LICENSES': (), 'check_rsvg_convert': lambda: 'rsvg-convert',
+            }), self.assertRaisesRegex(SystemExit, 'Devanagari.*Thai.*license.*fonts-noto-core'):
+                mod['prepare_assets'](out, require_noto=True)
+            self.assertFalse(out.exists())
+
     def test_prepare_assets_end_to_end_and_parity_with_assets_cjs(self) -> None:
         if not shutil.which('rsvg-convert'):
             self.skipTest('rsvg-convert not installed')

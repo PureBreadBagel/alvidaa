@@ -1,5 +1,9 @@
 # Bridge deploy runbook (on-TV `alvidaa-bridge`, armv7)
 
+**Status** · Compatibility<br>
+**Applies to** · Optional ARMv7 On-TV Bridge<br>
+**Recovery** · [Rollback](#6-rollback)
+
 Executable end-to-end by one person with the repo and the root key.
 Read [`LANES.md`](LANES.md) first for what the bridge is. Ground rules
 apply: announce the md5 in the team bulletin before touching the TV,

@@ -1,0 +1,53 @@
+# External Launcher (no-root) Docker Compose stack for alvidaa.
+#
+# Quick start:
+#   1. cp .env.example .env  (set TV_HOST and TV_MAC)
+#   2. Place vidaa_cert.pem + vidaa_key.pem in server/keys/ (or run setup)
+#   3. docker compose run --rm pair
+#   4. docker compose up -d
+#
+# Stop and restore stock Home:
+#   docker compose down
+
+services:
+  alvidaa:
+    build: .
+    container_name: alvidaa
+    restart: unless-stopped
+    environment:
+      TV_HOST: ${TV_HOST:?Set TV_HOST in .env to your TV LAN IP}
+      TV_MAC: ${TV_MAC:-}
+      TV_BRAND: ${TV_BRAND:-auto}
+      TV_MAC_CASE: ${TV_MAC_CASE:-auto}
+      ALVIDAA_PORT: ${ALVIDAA_PORT:-8765}
+    ports:
+      - "${ALVIDAA_PORT:-8765}:${ALVIDAA_PORT:-8765}"
+    volumes:
+      - ./server/keys:/app/server/keys
+      - ./server/config.json:/app/server/config.json
+      - ./server/iconcache:/app/server/iconcache
+
+  pair:
+    build: .
+    profiles: ["setup"]
+    stdin_open: true
+    tty: true
+    environment:
+      TV_HOST: ${TV_HOST:?Set TV_HOST in .env to your TV LAN IP}
+      TV_MAC: ${TV_MAC:-}
+      TV_BRAND: ${TV_BRAND:-auto}
+      TV_MAC_CASE: ${TV_MAC_CASE:-auto}
+    volumes:
+      - ./server/keys:/app/server/keys
+    command: ["python3", "server/pair.py", "--brand", "${TV_BRAND:-auto}", "--mac-case", "${TV_MAC_CASE:-auto}"]
+
+  doctor:
+    build: .
+    profiles: ["setup"]
+    environment:
+      TV_HOST: ${TV_HOST:-}
+      ALVIDAA_PORT: ${ALVIDAA_PORT:-8765}
+    volumes:
+      - ./server/keys:/app/server/keys:ro
+      - ./server/config.json:/app/server/config.json:ro
+    command: ["python3", "server/setup.py", "doctor"]

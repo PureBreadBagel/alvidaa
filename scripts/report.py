@@ -197,6 +197,8 @@ def main():
         "capabilities": {
             "pairing": "untested",
             "launcher": "untested",
+            "native_home": "untested",
+            "directfb": "untested",
             "file_bridge_traversal": "untested",
             "file_bridge_write": "untested",
             "identity_gate": "untested",

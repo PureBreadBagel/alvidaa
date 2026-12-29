@@ -1,8 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-  - name: Tested models & firmware matrix
-    url: https://github.com/carteakey/alvidaa/blob/main/docs/research/TESTED-MODELS.md
-    about: Check whether your model or firmware family is already documented before opening a new thread.
+  - name: Compatibility Explorer
+    url: https://carteakey.github.io/alvidaa/docs/compatibility.html
+    about: Search all reported Hisense VIDAA models and firmware builds before opening an issue.
+  - name: Report your TV (pull request, not issue)
+    url: https://github.com/carteakey/alvidaa/blob/main/CONTRIBUTING.md#report-your-tv
+    about: Submit new or updated TV compatibility reports via a docs + JSON pull request.
   - name: Security & disclosure policy
     url: https://github.com/carteakey/alvidaa/blob/main/SECURITY.md
-    about: Own-TV-only guidelines and what belongs in public reports vs. prose.
+    about: Own-TV-only guidelines, OTA trade-offs, and what belongs in public reports vs. prose.

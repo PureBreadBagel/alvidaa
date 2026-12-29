@@ -35,6 +35,7 @@ ALVIDAA_REF_DIR = ALVIDAA_DIR / 'reference'
 LANE3_ART_DIR = ROOT / 'tools/launcher-host/input-art'
 IMAGE_GO_SRC = DIRECTFB_DIR / 'fmtv/image/main.go'
 
+NOTO_FONTS = ('NotoSansDevanagari-Regular.ttf', 'NotoSansThai-Regular.ttf')
 NOTO_SEARCH_DIRS = (
     Path('/usr/share/fonts/noto'),
     Path('/usr/share/fonts/truetype/noto'),
@@ -300,8 +301,15 @@ def prepare_assets(
     cjk_dir: Path | None = None,
     no_cjk: bool = False,
     converter_pref: str = 'auto',
+    require_noto: bool = False,
 ) -> dict:
     rsvg = check_rsvg_convert()
+    noto = {name: next((d / name for d in NOTO_SEARCH_DIRS if (d / name).is_file()), None) for name in NOTO_FONTS}
+    noto_license = next((p for p in NOTO_LICENSES if p.is_file()), None)
+    if require_noto:
+        missing = [name for name, path in {**noto, 'Noto font license': noto_license}.items() if path is None]
+        if missing:
+            raise SystemExit(f'Missing {", ".join(missing)}; install the Noto fonts package (Debian/Ubuntu: fonts-noto-core)')
 
     manifest_path = UPSTREAM_DIR / 'MANIFEST.json'
     if not manifest_path.is_file():
@@ -328,17 +336,12 @@ def prepare_assets(
     write_file(output_dir / 'OFL-Inter.txt', read_upstream('fonts/OFL.txt'))
     fonts = ['Inter.ttf']
 
-    added_noto = False
-    for font_name in ('NotoSansDevanagari-Regular.ttf', 'NotoSansThai-Regular.ttf'):
-        found = next((d / font_name for d in NOTO_SEARCH_DIRS if (d / font_name).is_file()), None)
-        if found is not None:
-            write_file(output_dir / font_name, found.read_bytes())
+    for font_name, path in noto.items():
+        if path is not None:
+            write_file(output_dir / font_name, path.read_bytes())
             fonts.append(font_name)
-            added_noto = True
-    if added_noto:
-        lic = next((p for p in NOTO_LICENSES if p.is_file()), None)
-        if lic is not None:
-            write_file(output_dir / 'OFL-Noto.txt', lic.read_bytes())
+    if noto_license is not None and any(noto.values()):
+        write_file(output_dir / 'OFL-Noto.txt', noto_license.read_bytes())
 
     if not no_cjk:
         cjk_env = os.environ.get('FMTV_CJK_FONT_DIR', '')
@@ -454,6 +457,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help='Omit optional 16.4 MiB NotoSansCJKsc-Regular.otf even if cached locally',
     )
     parser.add_argument(
+        '--require-noto',
+        action='store_true',
+        help='Fail if the Devanagari and Thai fonts or their license are missing (release builds)',
+    )
+    parser.add_argument(
         '--converter',
         choices=('auto', 'go', 'pillow'),
         default='auto',
@@ -469,6 +477,7 @@ def main(argv: list[str] | None = None) -> int:
         cjk_dir=args.cjk_dir.resolve() if args.cjk_dir else None,
         no_cjk=args.no_cjk,
         converter_pref=args.converter,
+        require_noto=args.require_noto,
     )
     print(json.dumps(summary, indent=2))
     return 0

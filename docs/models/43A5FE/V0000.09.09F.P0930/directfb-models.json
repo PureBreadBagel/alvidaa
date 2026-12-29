@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "defaultProfile": "mtk9602-hisenseui-09f",
+  "profiles": [
+    {
+      "id": "mtk9602-hisenseui-09f",
+      "status": "adapted",
+      "sideLoadedTiles": "local",
+      "stockBrowserHandoff": false,
+      "description": "mtk9602-hisenseui bindings (lmq/lomodelrpc) adapted for 43A5FE V0000.09.09F.P0930: firmware/Plex/secureExec pins relaxed (verified profile pins are P1015-specific).",
+      "soc": "MTK9602",
+      "installDir": "/APPS/alvidaa/directfb",
+      "residentIdleStatus": [
+        "browser:background",
+        "AirPlayBridge:background"
+      ],
+      "ipcQueue": "lmq",
+      "modelRpc": "lomodelrpc",
+      "procName": "hisenseUI",
+      "startguiPath": "/opt/hisenseUI/startgui.sh",
+      "stockUiExes": [
+        "/opt/hisenseUI/bin/hisenseUI"
+      ],
+      "lowerExes": [
+        "/usr/local/bin/systemserver",
+        "/usr/local/bin/tvmain",
+        "/basic/app_man"
+      ],
+      "uiUid": 311,
+      "webengineConfigUid": 313,
+      "adsUid": 311,
+      "adsGid": 311,
+      "secureExecPath": "/usr/local/bin/secure_exec",
+      "secureExecArg": "hisenseUI",
+      "secureExecSha256": "",
+      "pinSecureExec": false,
+      "skipFirmwarePins": true,
+      "plexProfileSha256": "",
+      "browserFirmwarePins": [],
+      "hotkeyConfigPath": "/usr/local/etc/apm/application-config-eu-au.ini",
+      "appPaths": {
+        "catalogPath": "/APPS/hisenseUI_applications/UI/launcher/AllAppsData",
+        "configIndexPath": "/APPS/hisenseUI_shared_data/appconfig/appconfig_index.json",
+        "packagesPath": "/APPS/pkgs/appinfo.json",
+        "webengineConfigDir": "/opt/webengine/configs",
+        "shadowDir1": "/APPS/hisenseUI_shared_data/appconfig",
+        "shadowDir2": "/APPS/phoenix_common/configs",
+        "adsCachePath": "/APPS/hisenseUI_applications/UI/vidaaAdsClientID",
+        "channelARoot": "/APPS/channelA"
+      },
+      "restoreStrategy": "in-place"
+    }
+  ]
+}

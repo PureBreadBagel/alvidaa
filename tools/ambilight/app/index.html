@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ambilight</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0e1013;color:#eef0f4;font:1.35vw system-ui,sans-serif}
+main{display:grid;grid-template-columns:41vw 1fr;gap:3vw;height:100vh;padding:3.5vh 3vw}
+h1{margin:0 0 .4vh;font-size:2.5vw;font-weight:650}
+#status{margin:0 0 1.6vh;color:#a9b0ba;font-size:1.2vw;min-height:1.6vw}
+#status.bad{color:#ffb86b}
+h2{margin:1.1vh 0 .3vh;color:#8d96a3;font-size:1.1vw;font-weight:600}
+.row{display:flex;align-items:center;justify-content:space-between;height:4.1vh;padding:0 1vw;border-radius:.7vw;cursor:pointer;outline:0}
+.row:focus{background:#d9e6ff;color:#0e1522}
+.value{display:flex;align-items:center;gap:.7vw;font-weight:600}
+.value b{min-width:11vw;text-align:center;font-weight:600}
+.arrow{border:0;background:none;color:inherit;font:inherit;opacity:.45;padding:.3vh .6vw;cursor:pointer}
+.row:focus .arrow{opacity:1}
+.swatch{display:inline-block;width:1.2vw;height:1.2vw;border-radius:50%;margin-right:.6vw;vertical-align:-.15vw;border:1px solid #0006}
+.dim b{opacity:.5}
+aside{display:flex;flex-direction:column;justify-content:center;min-width:0}
+canvas{width:100%;aspect-ratio:16/10}
+#help{color:#a9b0ba;text-align:center;margin:1vh 0 0;min-height:4.5vw;line-height:1.5}
+</style>
+<main>
+<div><h1>Ambilight</h1><p id="status" role="status">Connecting…</p><div id="rows"></div></div>
+<aside><canvas id="tv" role="img" aria-label="TV outline with the colour of every LED"></canvas><p id="help"></p></aside>
+</main>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const COLORS = [['Warm white','#ffa050'],['White','#ffffff'],['Red','#ff0000'],['Orange','#ff5a00'],['Yellow','#ffc800'],
+  ['Green','#00ff00'],['Cyan','#00ffff'],['Blue','#0000ff'],['Purple','#8000ff'],['Pink','#ff0078']];
+const CORNERS = [['tl','Top left'],['tr','Top right'],['br','Bottom right'],['bl','Bottom left']];
+const MODES = [['screen','TV picture'],['music','Music'],['color','Fixed colour']];
+const STYLES = [['picture','Picture + beat'],['pulse','Pulse'],['spectrum','Spectrum'],['disco','Disco']];
+const label = (list, value) => (list.find(x => x[0] === value) || ['', ''])[1];
+const usesColour = () => config.mode === 'color' || config.mode === 'music' && config.style === 'pulse';
+const SIDES = ['Top','Right','Bottom','Left'];
+let state = null, config = null, behind = false, resetArmed = false;
+let saving = 0, saveTimer = 0, error = '', typed = '', typedAt = 0;
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const cycle = (list, value, d) => list[(Math.max(0, list.findIndex(x => x[0] === value)) + d + list.length) % list.length][0];
+const percent = (key, name, lo, hi, step, help) => ({name, help, text: () => config[key] + '%',
+  change: d => config[key] = clamp(config[key] === lo && d > 0 ? Math.floor(lo / step) * step + step : config[key] + d * step, lo, hi)});
+const total = () => config.sides.reduce((n, s) => n + s.count, 0);
+const setCount = (i, n) => config.sides[i].count = clamp(n, 0, Math.min(state.maxSide, state.maxTotal - total() + config.sides[i].count));
+const sideRow = i => ({name: SIDES[i], side: i, dim: () => !config.sides[i].on,
+  help: 'Left/right or number keys: how many LEDs are on this side. OK: turn this side on or off. A side that is off still counts its LEDs.',
+  text: () => `${config.sides[i].count} LEDs · ${config.sides[i].on ? 'On' : 'Off'}`,
+  change: d => setCount(i, config.sides[i].count + d), ok: () => config.sides[i].on = !config.sides[i].on});
+
+const ROWS = [
+  {name: 'Lights', help: 'Turn the strip on or off.', text: () => config.on ? 'On' : 'Off', change: () => config.on = !config.on},
+  {name: 'Show', help: 'Follow the TV picture, react to the music that is playing, or keep one fixed colour.', text: () => label(MODES, config.mode),
+    change: d => config.mode = cycle(MODES, config.mode, d)},
+  {name: 'Music style', help: 'Picture + beat: colours of the picture, brighter on the beat. Pulse: one colour on the beat. Spectrum: bass at the bottom, treble at the top. Disco: random colours that flash and rotate on the beat.',
+    dim: () => config.mode !== 'music', text: () => label(STYLES, config.style), change: d => { config.style = cycle(STYLES, config.style, d); config.mode = 'music'; }},
+  Object.assign(percent('sensitivity', 'Music sensitivity', 20, 200, 20, 'Higher makes the lights react more strongly. The volume of the TV is taken into account by itself.'), {dim: () => config.mode !== 'music'}),
+  {name: 'Light timing', help: 'Lights too early: press right. Lights too late: press left. Easiest to judge with the style Pulse.', dim: () => config.mode !== 'music',
+    text: () => config.delay ? Math.abs(config.delay) + (config.delay > 0 ? ' ms later' : ' ms earlier') : 'Normal', change: d => config.delay = clamp(config.delay + d * 20, -200, 400)},
+  {name: 'Colour', help: 'Used for Fixed colour and for the music style Pulse.', color: true, dim: () => !usesColour(),
+    text: () => (COLORS.find(c => c[1] === config.color) || ['Custom'])[0],
+    change: d => { config.color = cycle(COLORS.map(c => [c[1]]), config.color, d); if (!usesColour()) config.mode = 'color'; }},
+  percent('brightness', 'Brightness', 1, 100, 5, 'Higher brightness needs more current from the 12 V supply. Lower it if the strip flickers or turns reddish.'),
+  Object.assign(percent('saturation', 'Saturation', 0, 200, 10, '100% keeps the colours of the picture. Higher is more vivid, 0% is white light only.'), {dim: usesColour}),
+  Object.assign(percent('smoothing', 'Smoothness', 0, 90, 10, 'Higher is calmer. Lower reacts faster.'), {dim: () => usesColour() || config.mode === 'music' && ['spectrum', 'disco'].includes(config.style)}),
+  'LEDs on each side (seen from the front)',
+  sideRow(0), sideRow(1), sideRow(2), sideRow(3),
+  'Setup',
+  {name: 'Strip starts at', help: 'The corner where the Arduino wire goes in (DI end), seen from the front.',
+    text: () => CORNERS.find(c => c[0] === config.corner)[1], change: d => config.corner = cycle(CORNERS, config.corner, d)},
+  {name: 'Direction', help: 'Which way the strip runs from that corner, seen from the front.',
+    text: () => config.clockwise ? 'Clockwise' : 'Anticlockwise', change: () => config.clockwise = !config.clockwise},
+  {name: 'Side test', local: true, help: 'Top red, right green, bottom blue, left yellow. The first LED is white. Stops when you leave the app.',
+    text: () => state.test ? 'On' : 'Off', change: () => post('/api/test', {on: !state.test})},
+  {name: 'Drawing', local: true, help: 'Show the drawing from the front, or from behind while gluing.',
+    text: () => behind ? 'From behind' : 'From the front', change: () => behind = !behind},
+  {name: 'Reset all settings', local: true, help: 'Press OK twice to go back to the original settings.', text: () => resetArmed ? 'Press OK again' : '',
+    change: () => {}, ok: () => { if (resetArmed) { config = structuredClone(state.defaults); resetArmed = false; save(); } else resetArmed = true; }},
+];
+
+const rows = [];
+for (const row of ROWS) {
+  const el = document.createElement(typeof row === 'string' ? 'h2' : 'div');
+  $('#rows').append(el);
+  if (typeof row === 'string') { el.textContent = row; continue; }
+  el.className = 'row'; el.tabIndex = 0; el.setAttribute('role', 'button');
+  el.innerHTML = '<span></span><span class="value"><button class="arrow" tabindex="-1" aria-label="Less">◀</button><b></b><button class="arrow" tabindex="-1" aria-label="More">▶</button></span>';
+  el.firstChild.textContent = row.name;
+  const [less, more] = el.querySelectorAll('.arrow');
+  if (row.ok && row.side === undefined) less.style.visibility = more.style.visibility = 'hidden';
+  less.onclick = e => { e.stopPropagation(); el.focus(); act(row, -1); };
+  more.onclick = e => { e.stopPropagation(); el.focus(); act(row, 1); };
+  for (const b of [less, more]) b.onmousedown = e => e.preventDefault();
+  el.onclick = () => { el.focus(); act(row, 0); };
+  el.onfocus = () => { if (row.name !== 'Reset all settings') resetArmed = false; typed = ''; render(); };
+  row.el = el; rows.push(row);
+}
+
+function act(row, direction) {
+  if (!config) return;
+  if (direction) row.change(direction); else (row.ok || (() => row.change(1)))();
+  if (!row.local) save();
+  render();
+}
+function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => { saveTimer = 0; post('/api/config', config); }, 60); }
+async function post(url, body) {
+  saving++;
+  try {
+    const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error((await r.text()).trim());
+    state = await r.json(); error = '';
+  } catch (e) { error = 'Not saved: ' + e.message; }
+  saving--; render();
+}
+async function poll() {
+  try {
+    const r = await fetch('/api/state');
+    if (!r.ok) throw 0;
+    const next = await r.json();
+    if (!saving && !saveTimer) { state = next; config = structuredClone(next.config); }
+    else if (state) state.colors = next.colors;
+    if (error.startsWith('The Ambi')) error = '';
+  } catch { error = 'The Ambilight service is not running'; }
+  render(); setTimeout(poll, 100);
+}
+
+function render() {
+  const status = $('#status');
+  if (!config) { if (error) status.textContent = error; return; }
+  let text = error, bad = !!error;
+  if (!text) {
+    bad = !state.boardOk || state.board !== 'LED board connected';
+    text = state.board;
+    if (!bad && config.on && config.mode === 'screen' && !state.test) {
+      if (state.picture) text += ` · ${state.fps} frames per second`;
+      else { text = 'No picture from the TV. Protected video cannot be captured'; bad = true; }
+    }
+    if (!bad && config.on && config.mode === 'music' && !state.test) {
+      if (!state.sound) { text = 'No sound from the TV'; bad = true; }
+      else if (config.style === 'picture' && !state.picture) text += ' · no picture, using the fixed colour';
+      else text += state.bpm ? ` · ${state.bpm} beats per minute` : ' · listening for the beat';
+    }
+  }
+  if (status.textContent !== text) status.textContent = text;
+  status.className = bad ? 'bad' : '';
+  for (const row of rows) {
+    const b = row.el.querySelector('b'), value = row.text();
+    if (b.dataset.value !== value) {
+      b.dataset.value = value; b.textContent = value;
+      if (row.color) { const s = document.createElement('i'); s.className = 'swatch'; s.style.background = config.color; b.prepend(s); }
+    }
+    row.el.classList.toggle('dim', !!row.dim?.());
+  }
+  const focused = rows.find(r => r.el === document.activeElement);
+  const help = focused?.help || '';
+  if ($('#help').textContent !== help) $('#help').textContent = help;
+  draw();
+}
+
+function draw() {
+  const canvas = $('#tv'), ctx = canvas.getContext('2d'), W = canvas.clientWidth, H = canvas.clientHeight, dpr = devicePixelRatio || 1;
+  if (canvas.width !== Math.round(W * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const x = W * .11, y = H * .15, w = W * .78, h = w * 9 / 16, gap = W * .02, size = W * .017;
+  ctx.fillStyle = '#07080a'; ctx.strokeStyle = '#3a4048'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#7d8693'; ctx.font = `${size * 1.3}px system-ui`;
+  ctx.fillText(behind ? 'Back of the TV' : 'Front of the TV', x + w / 2, y + h / 2 - size);
+  ctx.fillText(`${total()} LEDs`, x + w / 2, y + h / 2 + size);
+  const out = [[0, -1], [1, 0], [0, 1], [-1, 0]], flip = v => behind ? W - v : v;
+  state.layout.forEach(([side, index, count], i) => {
+    const f = (index + .5) / count;
+    let px = [x + w * f, x + w + gap, x + w * (1 - f), x - gap][side];
+    const py = [y - gap, y + h * f, y + h + gap, y + h * (1 - f)][side];
+    px = flip(px);
+    const pitch = (side % 2 ? h : w) / count, r = Math.min(W * .0085, pitch * .42);
+    const c = '#' + (state.colors.substr(i * 6, 6) || '000000'), dark = c === '#000000';
+    ctx.shadowColor = c; ctx.shadowBlur = dark ? 0 : r * 3;
+    ctx.fillStyle = dark ? '#22262c' : c;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    const firstOrLast = index === 0 || index === count - 1;
+    if (firstOrLast || (i + 1) % 5 === 0 && pitch * 5 > size * 2.5 && index > 1 && index < count - 2) {
+      ctx.font = `${firstOrLast ? 700 : 400} ${size * .8}px system-ui`; ctx.fillStyle = firstOrLast ? '#fff' : '#8d96a3';
+      ctx.fillText(i + 1, px + out[side][0] * (behind ? -1 : 1) * size * 1.6, py + out[side][1] * size * 1.6);
+    }
+    if (i === 0) {
+      ctx.strokeStyle = ctx.fillStyle = '#ffb02e'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(px, py, r + 4, 0, 7); ctx.stroke();
+      ctx.font = `700 ${size}px system-ui`;
+      const inX = clamp(px, x + size * 4, x + w - size * 4), inY = clamp(py, y + size * 1.5, y + h - size * 1.5);
+      ctx.fillText('START (DI)', inX, inY);
+    }
+  });
+}
+
+addEventListener('keydown', event => {
+  const at = rows.findIndex(r => r.el === document.activeElement), row = rows[at];
+  const move = {ArrowUp: -1, ArrowDown: 1}[event.key], change = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+  const code = event.keyCode, digit = code >= 48 && code <= 57 ? code - 48 : code >= 96 && code <= 105 ? code - 96 : -1;
+  if (move) rows[at < 0 ? 0 : (at + move + rows.length) % rows.length].el.focus();
+  else if (row && change) act(row, change);
+  else if (row && (code === 13 || event.key === ' ')) { if (!event.repeat) act(row, 0); }
+  else if (config && row?.side !== undefined && digit >= 0) {
+    typed = (Date.now() - typedAt < 2000 ? typed : '') + digit; typedAt = Date.now();
+    if (typed.length > 3) typed = String(digit);
+    setCount(row.side, Number(typed)); save(); render();
+  } else return; // Back stays with the launcher, which closes the app
+  event.preventDefault();
+});
+addEventListener('resize', render);
+rows[0].el.focus(); poll();
+</script>

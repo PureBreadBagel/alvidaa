@@ -1,5 +1,8 @@
 # Existing launcher candidates for a native VIDAA port
 
+**Status** · Historical<br>
+**Applies to** · Launcher comparison
+
 Research only: nothing installed or changed on the TV. Repositories and source
 files were inspected, not just search snippets. This snapshot is anchored to
 the commits below; upstream branches may change.

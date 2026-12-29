@@ -1,5 +1,9 @@
 # Migrating the Alvidaa server to an always-on host
 
+**Status** · Compatibility<br>
+**Applies to** · 55A6NV with V0000.09.60L.Q0623 only<br>
+**Recovery** · [Rollback](#rollback)
+
 Status as of 2026-11-23: the Hisense `55A6NV` TV (browser platform name:
 `55A60QUV`; firmware `V0000.09.60L.Q0623`) uses Alvidaa Home at the address
 defined by `server/config.json` (`serverUrl`). The current host is the notebook,

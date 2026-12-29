@@ -1,14 +1,12 @@
-# DirectFB native launcher (Lane 4 — Rooted Flagship `hisenseUI` / `SystemUI` replacement)
+# Native Launcher technical reference (DirectFB)
 
-**Status:** **Primary Rooted Flagship (Lane 4)** under the
-[Two-Lane Direction](LANES.md) alongside **Lane 1** (permanent no-root
-external bridge), while **Lane 3** (`tools/launcher-host/`) stays in Maintenance /
-Compatibility Fallback pending the remaining multi-SoC archiving gates. Live-verified
-on **55A7KAU** (`V0000.09.09O.P1015`, MTK9602, AU — RAM trial, watchdog recovery,
-cold boot, app launch/return, short and deep STR standby, uninstall, Group 2
-remote hotkeys, native scalar/Bluetooth settings, and stock Settings escape hatch
-+ Home return), **50A51HUV** (`09.01O.P0813`, MTK9602, NA/SA), and **100U7SAU**
-(`V02.09.50U.Q0311`, MTK9655 `SystemUI` `trial`).
+**Status** · Maintained<br>
+**Applies to** · DirectFB on supported rooted TVs<br>
+**Recovery** · [Restore stock Home](NATIVE-LAUNCHER.md#restore-stock-home)
+
+Start with the [Native Launcher setup guide](NATIVE-LAUNCHER.md).
+Check the [Native Launcher column](../research/TESTED-MODELS.md) for current
+results by model and firmware, including trial limits and blocked builds.
 
 ## Why a DirectFB backend?
 
@@ -77,6 +75,8 @@ Related research included in this PR:
 - [Native versions of web apps (feasibility)](../models/55A7KAU/V0000.09.09O.P1015/findings/143-native-versions-of-web-apps.md)
 - [Roadmap & future wants](../../backends/directfb-launcher/FUTURE-WANTS.md)
 
+<a id="deployment"></a>
+
 ## Running on a rooted VIDAA TV (supervised, reversible)
 
 The cross-build and TV runner scripts live in `backends/directfb-launcher/tv-runner/`.
@@ -95,19 +95,31 @@ GitHub Actions workflow (or built one locally via `install-standalone.py package
 no toolchain or build step is needed:
 
 ```sh
-# Optional: run a bounded RAM trial first (auto-probes TV over SSH)
+# Run a bounded trial first (auto-probes TV over SSH)
 python3 backends/directfb-launcher/tv-runner/install-standalone.py trial \
   --bundle alvidaa-directfb-armv7.tar.gz --trial-seconds 60 --execute \
   --host <tv-ip> --port <ssh-port> --key server/keys/tv_root_ed25519 \
   --known-hosts ~/.ssh/known_hosts
+```
 
-# 1-command persistent install (auto-probes TV + auto-detects /APPS/installer.ipk boot hook)
+Confirm stock Home returned after the trial. **Skip installation and upgrade
+on trial-only builds**, including 100U7SAU with V02.09.50U.Q0311. On a build
+with verified persistent startup, use the following for a new installation.
+
+```sh
 python3 backends/directfb-launcher/tv-runner/install-standalone.py install \
   --bundle alvidaa-directfb-armv7.tar.gz --auto-hook --execute \
   --host <tv-ip> --port <ssh-port> --key server/keys/tv_root_ed25519 \
   --known-hosts ~/.ssh/known_hosts
+```
 
-# In-place upgrade later (preserves alvidaa-prefs.json, boot hook, backups, and enabled state)
+For an existing installation, use [`./alvidaa update`](NATIVE-LAUNCHER.md#update).
+It downloads the latest release, checks that it starts and puts the old version
+back if it doesn't. To install a local bundle without those checks, run
+`disable`, then `upgrade`, then `enable`. Preferences, the boot hook and backups
+are kept.
+
+```sh
 python3 backends/directfb-launcher/tv-runner/install-standalone.py upgrade \
   --bundle alvidaa-directfb-armv7.tar.gz --execute \
   --host <tv-ip> --port <ssh-port> --key server/keys/tv_root_ed25519 \

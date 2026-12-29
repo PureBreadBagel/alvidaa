@@ -1,0 +1,364 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"math"
+	"os"
+	"os/exec"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const (
+	tick        = 50 * time.Millisecond
+	musicTick   = 25 * time.Millisecond
+	frameMaxAge = time.Second
+	viewerAge   = 3 * time.Second
+	testAge     = 5 * time.Second
+)
+
+// heard is one loudness record that waits for the light delay.
+type heard struct {
+	at     time.Time
+	levels [bands]byte
+}
+
+type engine struct {
+	mu        sync.Mutex
+	cfg       config
+	path      string
+	dirty     bool
+	frame     []byte
+	frameAt   time.Time
+	fps       int
+	sound     music
+	soundAt   time.Time
+	pending   []heard
+	rhythm    beat
+	flashed   time.Time
+	test      bool
+	screenOff bool      // the TV's backlight is off
+	viewer    time.Time // last request from the settings page
+	leds      []led
+	view      []rgb // smoothed colours
+	shown     []rgb // the same with the music applied, before brightness
+	live      bool
+	boardOK   bool
+	boardMsg  string
+
+	device     func() string
+	captureCmd []string
+	audioCmd   []string
+	bootDelay  time.Duration
+}
+
+func newEngine(path string, captureCmd []string, device func() string) *engine {
+	cfg, err := loadConfig(path)
+	if err != nil {
+		log.Printf("settings file ignored, using defaults: %v", err)
+	}
+	return &engine{cfg: cfg, path: path, captureCmd: captureCmd, device: device,
+		bootDelay: 2 * time.Second, boardMsg: "Looking for the LED board"}
+}
+
+func (e *engine) set(c config) error {
+	if err := c.validate(); err != nil {
+		return err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.cfg, e.dirty = c, true
+	return nil
+}
+
+func (e *engine) saveIfDirty() {
+	e.mu.Lock()
+	c, dirty := e.cfg, e.dirty
+	e.dirty = false
+	e.mu.Unlock()
+	if !dirty {
+		return
+	}
+	if err := c.save(e.path); err != nil {
+		log.Printf("saving settings: %v", err)
+	}
+}
+
+// watched reports whether the settings page is open. Call with mu held.
+func (e *engine) watched() bool { return time.Since(e.viewer) < viewerAge }
+
+func (e *engine) testing() bool { return e.test && time.Since(e.viewer) < testAge }
+
+func (e *engine) wantCapture() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	picture := e.cfg.Mode == "screen" || e.cfg.Mode == "music" && e.cfg.Style == "picture"
+	return picture && e.active()
+}
+
+func (e *engine) wantSound() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.cfg.Mode == "music" && e.active()
+}
+
+// active reports whether the lights need the TV at all. Call with mu held.
+func (e *engine) active() bool {
+	return !e.screenOff && e.cfg.On && !e.testing() && (e.boardOK || e.watched())
+}
+
+func (e *engine) musical() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.cfg.Mode == "music"
+}
+
+// step computes the next frame. ok is false when nothing should be sent, and
+// the board then goes dark by itself after one second.
+func (e *engine) step() (data []byte, ok bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.test && !e.testing() {
+		e.test = false
+	}
+	for len(e.pending) > 0 && time.Since(e.pending[0].at) >= time.Duration(e.cfg.Delay)*time.Millisecond {
+		e.sound.update(e.pending[0].levels[:])
+		e.pending = e.pending[1:]
+	}
+	// The delay also moves predicted beats, in both directions.
+	at := time.Now().Add(seconds(lightLag) - time.Duration(e.cfg.Delay)*time.Millisecond)
+	e.sound.predicted = e.rhythm.period > 0
+	if e.cfg.Mode == "music" && e.rhythm.due(at, e.flashed) {
+		e.flashed = at
+		e.sound.flash()
+	}
+	leds := layout(e.cfg)
+	if len(leds) != len(e.leds) {
+		e.view = nil
+	}
+	e.leds = leds
+	picture := time.Since(e.frameAt) <= frameMaxAge
+	musical := e.cfg.Mode == "music" && !e.test
+	missing := e.cfg.Mode == "screen" && !e.test && !picture || musical && time.Since(e.soundAt) > frameMaxAge
+	if len(leds) == 0 || e.screenOff || !(e.cfg.On || e.test) || missing {
+		wasLive := e.live
+		e.live, e.view, e.shown = false, nil, make([]rgb, len(leds))
+		// One black frame turns the strip off at once.
+		return make([]byte, 3*len(leds)), wasLive && len(leds) > 0
+	}
+	colours := e.cfg
+	if musical && (e.cfg.Style != "picture" || !picture) {
+		colours.Mode = "color" // also when the picture cannot be captured
+	}
+	want := target(colours, leds, e.frame, e.test)
+	if e.live && len(e.view) == len(want) && !e.test {
+		keep := float64(e.cfg.Smoothing) / 100
+		if musical {
+			keep = math.Sqrt(keep) // twice as many steps per second
+		}
+		for i := range want {
+			for c := range want[i] {
+				want[i][c] += (e.view[i][c] - want[i][c]) * keep
+			}
+		}
+	}
+	e.view, e.shown, e.live = want, want, true
+	if musical {
+		e.shown = e.sound.apply(e.cfg, leds, want)
+	}
+	return toBytes(e.shown, e.cfg.Brightness), true
+}
+
+func (e *engine) setBoard(ok bool, msg string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if msg != e.boardMsg {
+		log.Print(msg)
+	}
+	e.boardOK, e.boardMsg = ok, msg
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(d):
+		return true
+	}
+}
+
+// output owns the serial port and paces all frames.
+func (e *engine) output(ctx context.Context) {
+	var b *board
+	var retry time.Time
+	refused := 0
+	ticker := time.NewTicker(musicTick)
+	defer ticker.Stop()
+	for odd := false; ; odd = !odd {
+		select {
+		case <-ctx.Done():
+			if b != nil {
+				e.mu.Lock()
+				n := e.cfg.total()
+				e.mu.Unlock()
+				if n > 0 {
+					b.send(make([]byte, 3*n))
+				}
+				b.close()
+			}
+			return
+		case <-ticker.C:
+		}
+		if odd && !e.musical() {
+			continue
+		}
+		if b == nil && time.Now().After(retry) {
+			retry = time.Now().Add(2 * time.Second)
+			if path := e.device(); path == "" {
+				e.setBoard(false, "LED board not found. Plug it into the TV's USB port")
+			} else if nb, err := openBoard(path); err != nil {
+				e.setBoard(false, "Cannot open the LED board: "+err.Error())
+			} else {
+				// Opening the port restarts an Arduino; let its bootloader finish.
+				if !sleep(ctx, e.bootDelay) {
+					nb.close()
+					return
+				}
+				nb.drain()
+				b, refused = nb, 0
+				e.setBoard(true, "LED board connected")
+			}
+		}
+		data, ok := e.step()
+		if b == nil || !ok {
+			continue
+		}
+		switch err := b.send(data); {
+		case err == nil:
+			refused = 0
+			e.setBoard(true, "LED board connected")
+		case errors.Is(err, errRefused):
+			if refused++; refused >= 5 {
+				e.setBoard(true, "The LED board refuses this number of LEDs. It needs the newer firmware")
+			}
+		default:
+			b.close()
+			b = nil
+			retry = time.Now().Add(time.Second)
+			log.Printf("serial: %v", err)
+			e.setBoard(false, "The LED board stopped answering")
+		}
+	}
+}
+
+// capture reads the picture while it is needed.
+func (e *engine) capture(ctx context.Context) {
+	buf, count, since := make([]byte, frameSize), 0, time.Now()
+	e.keepRunning(ctx, e.captureCmd, e.wantCapture, func(r io.Reader) error {
+		if _, err := io.ReadFull(r, buf); err != nil {
+			return err
+		}
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		old := e.frame
+		e.frame, e.frameAt = buf, time.Now()
+		if count++; time.Since(since) >= time.Second {
+			e.fps, count, since = count, 0, time.Now()
+		}
+		if old == nil {
+			old = make([]byte, frameSize)
+		}
+		buf = old
+		return nil
+	})
+}
+
+// listen reads the loudness of the TV's sound while it is needed.
+func (e *engine) listen(ctx context.Context) {
+	record := make([]byte, bands)
+	var rhythm tempo
+	var last time.Time
+	e.keepRunning(ctx, e.audioCmd, e.wantSound, func(r io.Reader) error {
+		if _, err := io.ReadFull(r, record); err != nil {
+			return err
+		}
+		now := time.Now()
+		if now.Sub(last) > frameMaxAge {
+			rhythm = tempo{}
+		}
+		last = now
+		rhythm.update(record, now) // outside the lock: takes a few milliseconds
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		e.rhythm = rhythm.beat()
+		if time.Since(e.soundAt) > frameMaxAge {
+			e.sound, e.pending = music{}, nil
+		}
+		e.soundAt = time.Now()
+		e.pending = append(e.pending, heard{e.soundAt, [bands]byte(record)})
+		return nil
+	})
+}
+
+// keepRunning keeps one helper process running while want is true. read takes
+// one record from its output.
+func (e *engine) keepRunning(ctx context.Context, argv []string, want func() bool, read func(io.Reader) error) {
+	runtime.LockOSThread() // Pdeathsig follows the thread that started the child
+	for ctx.Err() == nil {
+		if !want() {
+			sleep(ctx, 100*time.Millisecond)
+			continue
+		}
+		code := runOnce(ctx, argv, want, read)
+		// 3: one capture failed after a good run. A new process works at once.
+		if code != 3 && want() {
+			sleep(ctx, time.Second)
+		}
+	}
+}
+
+func runOnce(ctx context.Context, argv []string, want func() bool, read func(io.Reader) error) int {
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+captureLibraries)
+	out, err := cmd.StdoutPipe()
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
+		log.Printf("%s: %v", argv[0], err)
+		return -1
+	}
+	done := make(chan struct{})
+	var last atomic.Int64 // time of the last record
+	last.Store(time.Now().UnixNano())
+	go func() { // stops the child when it is not needed or hangs
+		var stopAt time.Time
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(100 * time.Millisecond):
+			}
+			stop := ctx.Err() != nil || !want() || time.Since(time.Unix(0, last.Load())) > 5*time.Second
+			if stop && stopAt.IsZero() {
+				stopAt = time.Now()
+				cmd.Process.Signal(syscall.SIGTERM)
+			} else if !stopAt.IsZero() && time.Since(stopAt) > 2*time.Second {
+				cmd.Process.Kill()
+			}
+		}
+	}()
+	for read(out) == nil {
+		last.Store(time.Now().UnixNano())
+	}
+	cmd.Wait()
+	close(done)
+	return cmd.ProcessState.ExitCode()
+}

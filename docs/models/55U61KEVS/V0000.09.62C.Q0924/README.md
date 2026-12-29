@@ -32,7 +32,8 @@ web app in the same SystemUI page. See [findings/02-native-home.md](findings/02-
 
 | Capability | Result |
 |---|---|
-| `launcher` | working |
+| `launcher` | untested |
+| `native_home` | working |
 | `file_bridge_traversal` | open (array path) |
 | `file_bridge_write` | open (fetcher `fetchFile`) |
 | `root` | achieved + boot-persistent |

@@ -1,5 +1,8 @@
 # Free My TV: faithful web port and styled advanced TV settings
 
+**Status** · Compatibility<br>
+**Applies to** · Free My TV web port
+
 ## Requested target
 
 The operator selected the **actual upstream web interface**, not an approximate

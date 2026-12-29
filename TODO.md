@@ -15,7 +15,7 @@ Rules that still apply: generated tables are never edited by hand (`./scripts/ch
 - **VIDAA Homebrew Channel & `sdl2-vidaa` Unification** ([tools/homebrew/README.md](tools/homebrew/README.md), Discussion #162):
   - Unify `tools/homebrew/` packaging with Lane 4 `app.json` sideloading and `sdl2-vidaa` ARMv7 builds.
   - Live TV trial of `homebrew.py install` / `status` / `uninstall` on `50A51HUV` (tile + `doom-fb`) and an SELinux-enforcing `--selinux` unit.
-  - Prototype `alvidaa-ambilight` (`libcapture-screen` / `libHui` → downscaled RGB → HyperHDR/Hyperion/WLED over UDP; non-DRM sources only).
+  - Finish validating [Ambilight](tools/ambilight/app/README.md) on the 43A5FE (HDMI, protected apps, tile and remote keys, autostart, suspend, long sessions), then support other firmware and package the complete app for Homebrew.
   - Package hardware-verified Moonlight ARMv7 build recipe alongside existing web tiles.
 - **Lane 1 (No-Root) & Legacy Lanes 2–3 Maintenance:**
   - Keep **Lane 1** (`server/vidaa_server.py` + `launcher/`) maintained as the permanent unrooted default.

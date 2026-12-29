@@ -1,36 +1,24 @@
-# Launcher lanes & two-lane direction
+# Launcher architecture
 
-alvidaa is consolidating around a **Two-Lane Direction** — two primary launcher
-lanes covering unrooted and rooted TVs, while the two earlier browser/DOM lanes
-move to legacy/compatibility status:
+**Status** · Maintained<br>
+**Applies to** · Architecture and compatibility reference
 
-1. **Primary Lane A — No-Root (Lane 1: External Bridge):** Permanent warranty-
-   and OTA-safe default for unrooted TVs (`server/vidaa_server.py` + `launcher/`).
-2. **Primary Lane B — Rooted Native (Lane 4: DirectFB C++/GLES3 + `app.json` Sideloading):**
-   The flagship rooted launcher going forward (`backends/directfb-launcher/`),
-   stopping stock `hisenseUI` / `SystemUI` completely and unifying native app
-   launches with the [VIDAA Homebrew Channel](../../tools/homebrew/README.md)
-   and `sdl2-vidaa` (Discussion #162). Live-verified on `55A7KAU` (`09.09O.P1015`,
-   MTK9602), `50A51HUV` (`09.01O.P0813`, MTK9602), and `100U7SAU`
-   (`V02.09.50U.Q0311`, MTK9655).
-3. **Legacy / Maintenance Status for Lanes 2 & 3:**
-   - **Lane 2 (On-TV browser watcher bounce):** **Retired as a launcher lane.**
-     `bridge/` stays maintained strictly as an optional on-TV loopback
-     MQTT/HTTP daemon and Homebrew host (`DEPLOY` details in
-     [BRIDGE_DEPLOY.md](BRIDGE_DEPLOY.md)).
-   - **Lane 3 (Native Home inside `hisenseUI` / `SystemUI`):** Placed in
-     **Maintenance / Compatibility Fallback** (`tools/launcher-host/`). It
-     stays functional and documented for SoCs where Lane 4 is not yet
-     hardware-verified (`MTK9618`, Novatek `NT72690`, HiSilicon) and for owners
-     who specifically want Vue/DOM variants (`Free My TV`, `deskbox-home`,
-     `tvOS`, `native-alvidaa`), with explicit archiving criteria once multi-SoC
-     validation completes.
+The public guides use product names. Engineering notes also use the original
+lane numbers so older reports remain easy to follow.
 
-Owned by the launcher lane; the root plumbing underneath Lane 2 is recorded
-in [docs/models/50A51HUV/09.01O.P0813/findings/](../models/50A51HUV/09.01O.P0813/findings/)
-and [LAUNCHER_V2.md](LAUNCHER_V2.md).
+- [External Launcher](EXTERNAL-LAUNCHER.md) (Lane 1) uses a LAN host and the TV browser.
+- [Native Launcher](NATIVE-LAUNCHER.md) (Lane 4) runs DirectFB on supported rooted TVs.
+  The 100U7SAU result covers a trial only.
+- [Legacy Native Home](../../tools/launcher-host/IMPLEMENTATIONS.md) (Lane 3) remains a compatibility option.
+- [On-TV Bridge](BRIDGE_DEPLOY.md) (Lane 2) remains available as an optional daemon and Homebrew host.
 
 ## At a glance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../img/lanes-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../img/lanes.svg">
+  <img alt="alvidaa launcher architecture: two primary lanes — Lane 1 external bridge (no root default) and Lane 4 DirectFB C++ (rooted flagship), plus a compact footer noting legacy Lane 3 Native Home fallback and Lane 2 on-TV bridge daemon." src="../img/lanes.svg" width="100%">
+</picture>
 
 | Dimension | Primary Lane A — Lane 1 (Unrooted) | Primary Lane B — Lane 4 (Rooted Flagship) | Compatibility Fallback — Lane 3 (Rooted Vue/DOM) | Legacy Daemon — Lane 2 (`bridge/`) |
 |---|---|---|---|---|
@@ -59,9 +47,9 @@ and [LAUNCHER_V2.md](LAUNCHER_V2.md).
   whose URL points at the server.
   - On older firmware (`09.01` / `09.09`), open `http://<server>:<port>/` in
     the TV browser and click `+ INSTALL AS APP`.
-  - On `09.60+` firmware where direct browser self-install returns
-    `503 appconfig`, use `/install-alvidaa-home.html` with `serverUrl` set in
-    `server/config.json` (see [ALVIDAA-HOME-INSTALL.md](ALVIDAA-HOME-INSTALL.md)).
+  - If the TV returns `503 appconfig`, stop and check the exact model guide.
+    The [55A6NV procedure](ALVIDAA-HOME-INSTALL.md) covers only
+    `V0000.09.60L.Q0623` on that model.
 - **Home-button return:** when the watcher sees the VIDAA home state it
   (re)launches `vidaa-home`. The ~1s stock-home flash before the bounce is
   inherent to this lane. `watcher.enabled: true` in `server/config.json` turns
@@ -85,11 +73,8 @@ Lane 4 ([DIRECTFB-NATIVE-LAUNCHER.md](DIRECTFB-NATIVE-LAUNCHER.md),
   cross-compiler is needed. `install-standalone.py` auto-probes the TV over SSH
   and runs a zero-write RAM `trial` before a 1-command persistent `install`
   (installing under `/APPS/alvidaa/directfb`).
-- **Multi-SoC hardware coverage:** Tracked in the dedicated `DirectFB` column of
-  [inventory.json](../research/inventory.json) / [TESTED-MODELS.md](../research/TESTED-MODELS.md).
-  Live-verified on **55A7KAU** (`V0000.09.09O.P1015`, MTK9602), **50A51HUV**
-  (`09.01O.P0813`, MTK9602, NA/SA), and **100U7SAU** (`V02.09.50U.Q0311`,
-  MTK9655 `SystemUI` via `auto-systemui` `trial`).
+- **Hardware coverage** · See the [Native Launcher column](../research/TESTED-MODELS.md)
+  for results by model and firmware. Check the details for trial limitations.
 - **Native `app.json` sideloading & Homebrew unification:** Launches ARMv7
   native binaries (`runAs: "ui"` with DirectFB + ALSA permissions, or `"root"`)
   as `native_<id>` tiles directly from the Apps grid, unifying with the

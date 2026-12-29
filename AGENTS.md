@@ -26,6 +26,14 @@ Two lanes share one TV:
   The hook keeps a rolling backup (`/var/local/otaTest.v1.bak`); check
   `/var/local` state before overwriting — another agent session may be
   working the same TV. Check `git log` too.
+- **Verified root shell before any UI takeover.** Prove a working interactive
+  root shell (SSH on `:2222`/`:8008` or `vidaa-su`) survives a reboot
+  **before** stopping, replacing, or hooking `hisenseUI` / `SystemUI`. Use the
+  repo's supervised installers (`backends/directfb-launcher/tv-runner/install-standalone.py`
+  for Lane 4, `tools/launcher-host/native-install.cjs` for Lane 3) with their
+  built-in crash/first-frame fallback and kill-switch — never hand-roll a boot
+  hook that kills the stock UI or starts `alvidaa-supervisor` /
+  `native-replacement-fmtv` bare without a verified root recovery channel.
 - **One MQTT server per TV.** The paired client identity is shared; two
   servers kick each other off the broker.
 - **Keys and tokens never leave `server/keys/`** (gitignored). LAN IPs in
@@ -98,7 +106,7 @@ Two lanes share one TV:
    (this chain is MTK9602/armv7; HiSilicon models differ in partitions and
    tools). See findings 03–07 for the method, not just the constants.
 4. Add the unit to `docs/research/inventory.json` (single source of truth)
-   and run `scripts/gen-inventory.py` — the README compact matrix and the
+   and run `scripts/gen-inventory.py` — the README counts and the
    full table in `docs/research/TESTED-MODELS.md` both regenerate from it.
    By PR.
 5. **PR hygiene (do not dump your session scratchpad):** Model-report PRs
