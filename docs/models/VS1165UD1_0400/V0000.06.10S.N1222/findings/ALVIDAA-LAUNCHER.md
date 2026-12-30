@@ -1,3 +1,7 @@
+**Research and documentation:** [@PureBreadBagel](https://github.com/PureBreadBagel)  
+**Research period:** November–December 2026  
+**Evidence status:** Community reported.
+
 # Alvidaa launcher research
 
 ## Background
@@ -324,3 +328,5 @@ Although launcher restoration has been successfully demonstrated, complete remov
 - Claims of compatibility with other VIDAA models.
 
 The findings presented here are community-reported results from an experimental downstream implementation and do not represent official upstream support.
+
+Made with love and the Purest of Bagels.

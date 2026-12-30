@@ -1,7 +1,6 @@
-<!--
-SPDX-FileCopyrightText: 2026 PureBreadBagel
-SPDX-License-Identifier: MIT
--->
+**Research and documentation:** [@PureBreadBagel](https://github.com/PureBreadBagel)  
+**Research period:** November–December 2026  
+**Evidence status:** Community reported.
 
 # Root research — Toshiba/Vestel VIDAA U06.10
 "To Root or To Not"
@@ -130,6 +129,4 @@ Proprietary firmware images or vendor binaries.
 
 Untested firmware restoration instructions.
 
-In accordance with Alvidaa's publication policy, this finding focuses on documenting the research, technical observations and results rather than distributing a ready-to-use rooting exploit.
-
-**Contributed by [@PureBreadBagel](https://github.com/PureBreadBagel).**
+Made with love and the Purest of Bagels.

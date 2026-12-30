@@ -1,3 +1,7 @@
+**Research and documentation:** [@PureBreadBagel](https://github.com/PureBreadBagel)  
+**Research period:** November–December 2026  
+**Evidence status:** Community reported.
+
 ## Background
 Since I had fully achieved root access to this model of TV, I was extremely curious of how powerful the TV actually was and what it could possibly run.
 
@@ -118,6 +122,7 @@ During my earlier rooting research, I created and verified backups of the main e
 ## Firmware and filesystem layout
 
 Further investigation into the television's firmware revealed that VIDAA operates on a heavily customised Linux environment, running kernel version 4.19.79+ alongside glibc 2.21.
+is a big ol' linux box.
 
 By inspecting `/proc/mounts` and `/proc/partitions`, I was able to identify several important characteristics of the operating system's filesystem layout.
 
@@ -385,4 +390,4 @@ The television's system clock was not modified during Y2038 testing.
 
 **Evidence status:** Community reported. Unconfirmed hardware capabilities remain untested.
 
-**Contributed by [@PureBreadBagel](https://github.com/PureBreadBagel).**
+Made with love and the Purest of Bagels!
