@@ -1,7 +1,9 @@
 # alvidaa 👋
 
-**A custom home screen for Hisense VIDAA TVs.** Put your apps, HDMI inputs
-and clock on the home screen without sponsored tiles or recommendations.
+**A custom home screen and root research for Hisense VIDAA TVs.** Put your apps,
+HDMI inputs and clock on the home screen without sponsored tiles or
+recommendations — or explore documented root paths, firmware findings and
+Homebrew tooling for 2024+ VIDAA sets.
 
 ![alvidaa running on a Hisense VIDAA TV with a fjord backdrop, input cards and clock](docs/img/launcher-home.png)
 
@@ -60,16 +62,19 @@ or Google TV.
 
 <a id="root"></a>
 
-## Research and safety
+## Root research and safety
 
-Use alvidaa only on a TV you own and on a trusted local network.
-Read the [security notes](SECURITY.md) before making changes, including the
-implications for firmware updates. Keep a recovery plan and keep credentials
-in `server/keys/`.
+Alongside the launchers, this repository hosts root research for 2024+ VIDAA
+firmware across MediaTek and Novatek boards — no hardware mods, no flashed
+system partitions, and verified boot stays locked and green.
 
-The [model guides](docs/models/README.md) document observations for specific
-firmware builds. Check the [publication policy](docs/DISCLOSURE.md) before
-sharing findings.
+- [Model and firmware guides](docs/models/README.md) — per-model root findings, chipsets and recovery notes.
+- [Exploit and method catalog](docs/research/EXPLOITS.md) — documented root chains and capabilities across firmware generations.
+- [Security notes](SECURITY.md) and [publication policy](docs/DISCLOSURE.md) — own-TV-only rules, OTA trade-offs and what gets published.
+
+Use alvidaa only on a TV you own and on a trusted local network. Keep a
+recovery plan before making persistent changes, and keep credentials in
+`server/keys/`.
 
 <a id="maintainers"></a>
 <a id="contributors"></a>

@@ -93,32 +93,32 @@ test('CLI starts without private firmware and shuts down its owned host renderer
  assert.throws(()=>process.kill(rendererPid,0),{code:'ESRCH'});
 });
 test('alvidaa emulator supports sideloaded native app launch, log viewer, and in-UI removal',async t=>{
- const tv=new TVEmulator({alvidaa:true});t.after(()=>tv.close());tv.start();
- // The alvidaa emulator renders every frame through software GL (llvmpipe),
- // so a frame is not a paint - it is a 1920x1080 software rasterisation of
- // the whole UI. On a healthy runner that is one to three seconds. On a
- // loaded runner it is not: measured on a GitHub-hosted runner on
- // 2026-12-22 the first frame took about 135 s, and the frame after a key
- // press did not arrive within 60 s - which failed this test twice, once
- // with the old 15 s budget and once with 60 s.
- //
- // The budget is therefore generous: every wait ends the moment the state
- // is there, so a healthy runner still finishes this test in seconds and
- // only a slow one waits longer. The test is upstream's and the lane
- // touches nothing under backends/ except this budget.
- const WAIT=300000;
- await until(()=>tv.displayReady&&tv.nativeUIState?.page===0&&tv.nativeUIState?.apps===2,600000);
- const tap=async(k,check)=>{const before=tv.frames;tv.key(k);await until(()=>tv.frames>before&&(!check||check()),WAIT);};
+ // Every frame is drawn in software (llvmpipe), so a busy runner can take far longer than the
+ // emulator's normal limits for a first frame and an app start. Those limits stop the emulator for good.
+ const WAIT=60000;
+ const tv=new TVEmulator({alvidaa:true,startTimeoutMs:WAIT,launchTimeoutMs:WAIT});t.after(()=>tv.close());
+ const toasts=new Set();tv.on('event',()=>toasts.add(tv.nativeUIState?.toast)); // They vanish after 2.5 s.
+ tv.start();
+ const until=async check=>{
+  const start=Date.now();
+  while(!check()){
+   const stopped=['blocked','stopped'].includes(tv.phase);
+   if(stopped||Date.now()-start>WAIT)throw Error(`emulator ${stopped?'stopped':'timed out'} waiting for ${check}\n${JSON.stringify({ui:tv.nativeUIState,log:tv.log.slice(-8)},null,1)}`);
+   await new Promise(resolve=>setTimeout(resolve,10));
+  }
+ };
+ await until(()=>tv.displayReady&&tv.nativeUIState?.page===0&&tv.nativeUIState?.apps===2);
+ const tap=async(k,check)=>{const before=tv.frames;tv.key(k);await until(()=>tv.frames>before&&check());};
  // Launch native_starter from Apps grid and return cleanly.
  await tap('down',()=>tv.nativeUIState?.page===1);
  await tap('select',()=>tv.nativeUIState?.page===2);
  await tap('right',()=>tv.nativeUIState?.index===1);
  tv.key('select');
- await until(()=>tv.phase==='native',WAIT);
+ await until(()=>tv.phase==='native');
  assert.equal(tv.owner,'native_starter');assert.equal(tv.display,null);assert.ok(tv.app?.pid);
  const beforeReturn=tv.frames;
  tv.returnFromApp();
- await until(()=>tv.phase==='launcher'&&tv.generation===2&&tv.displayReady&&tv.frames>beforeReturn,WAIT);
+ await until(()=>tv.phase==='launcher'&&tv.generation===2&&tv.displayReady&&tv.frames>beforeReturn);
  // Open Home settings -> Sideloaded apps -> Native Starter -> View last log.
  await tap('home',()=>tv.nativeUIState?.page===0);
  await tap('down',()=>tv.nativeUIState?.page===1);
@@ -129,7 +129,7 @@ test('alvidaa emulator supports sideloaded native app launch, log viewer, and in
  await tap('select',()=>tv.nativeUIState?.page===14);
  await tap('select',()=>tv.nativeUIState?.page===16);
  await tap('select',()=>tv.nativeUIState?.page===17);
- await until(()=>tv.log.some(e=>e.event==='native-log'&&e.id==='starter'&&e.status==='ok'&&e.lines>=2),WAIT);
+ await until(()=>tv.log.some(e=>e.event==='native-log'&&e.id==='starter'&&e.status==='ok'&&e.lines>=2));
  const logPayload=JSON.parse(fs.readFileSync(path.join(tv.nativeState,'native-app-log.json'),'utf8'));
  assert.equal(logPayload.id,'starter');
  assert.ok(logPayload.lines.some(line=>line.includes('1920x1080')));
@@ -139,7 +139,7 @@ test('alvidaa emulator supports sideloaded native app launch, log viewer, and in
  await tap('select',()=>tv.nativeUIState?.page===15);
  await tap('down',()=>tv.nativeUIState?.index===1);
  tv.key('select');
- await until(()=>tv.nativeUIState?.page===3&&tv.nativeUIState?.apps===1&&tv.nativeUIState?.toast==='Removed starter',WAIT);
+ await until(()=>tv.nativeUIState?.page===3&&tv.nativeUIState?.apps===1&&toasts.has('Removed starter'));
  const catalog=JSON.parse(fs.readFileSync(path.join(tv.nativeState,'catalog.json'),'utf8'));
  assert.deepEqual(catalog.apps.map(a=>a.id),['42']);
 });

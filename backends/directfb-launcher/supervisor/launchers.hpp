@@ -593,28 +593,11 @@ inline bool write_pref_entry(const std::string& state_dir,
     return true;
 }
 
-// Atomically publish a lightweight snapshot of validated installed launchers
-// into <state_dir>/launchers.json so built-in alvidaa-ui's Home Settings
-// Launcher Switcher can list and select them safely without scanning paths.
-inline bool write_launchers_snapshot(const std::string& state_dir,
-                                     const std::vector<LauncherManifest>& launchers,
-                                     const std::string& active_id,
-                                     uid_t ui_uid,
-                                     bool enforce_ownership) {
-    if (state_dir.empty()) return false;
-    picojson::array arr;
-    for (size_t i = 0; i < launchers.size(); ++i) {
-        arr.push_back(picojson::value(launchers[i].to_json(launchers[i].id == active_id)));
-    }
-    picojson::object root;
-    root["schema"] = picojson::value(1.0);
-    root["active"] = picojson::value(active_id.empty() ? std::string(kDefaultLauncherId) : active_id);
-    root["launchers"] = picojson::value(arr);
-    const std::string body = picojson::value(root).serialize() + "\n";
-    if (body.size() > 131072) return false;
-
-    const std::string target = state_dir + "/launchers.json";
-    const std::string tmp = state_dir + "/.launchers.sup." + std::to_string(static_cast<long>(getpid()));
+// Atomically replace <state_dir>/<name>.json with a file the UI owns and can read.
+inline bool write_state_snapshot(const std::string& state_dir, const std::string& name, const std::string& body,
+                                 uid_t ui_uid, bool enforce_ownership) {
+    const std::string target = state_dir + "/" + name + ".json";
+    const std::string tmp = state_dir + "/." + name + ".sup." + std::to_string(static_cast<long>(getpid()));
     int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) return false;
     bool ok = true;
@@ -638,6 +621,29 @@ inline bool write_launchers_snapshot(const std::string& state_dir,
         return false;
     }
     return true;
+}
+
+// Atomically publish a lightweight snapshot of validated installed launchers
+// into <state_dir>/launchers.json so built-in alvidaa-ui's Home Settings
+// Launcher Switcher can list and select them safely without scanning paths.
+inline bool write_launchers_snapshot(const std::string& state_dir,
+                                     const std::vector<LauncherManifest>& launchers,
+                                     const std::string& active_id,
+                                     uid_t ui_uid,
+                                     bool enforce_ownership) {
+    if (state_dir.empty()) return false;
+    picojson::array arr;
+    for (size_t i = 0; i < launchers.size(); ++i) {
+        arr.push_back(picojson::value(launchers[i].to_json(launchers[i].id == active_id)));
+    }
+    picojson::object root;
+    root["schema"] = picojson::value(1.0);
+    root["active"] = picojson::value(active_id.empty() ? std::string(kDefaultLauncherId) : active_id);
+    root["launchers"] = picojson::value(arr);
+    const std::string body = picojson::value(root).serialize() + "\n";
+    if (body.size() > 131072) return false;
+
+    return write_state_snapshot(state_dir, "launchers", body, ui_uid, enforce_ownership);
 }
 
 // Record a non-default launcher failure in boot_state_dir and runtime_dir so

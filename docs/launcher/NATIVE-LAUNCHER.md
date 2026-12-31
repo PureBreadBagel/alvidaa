@@ -53,19 +53,38 @@ git pull
 After that, `./alvidaa update` is enough: it remembers the address and the key's
 location in `~/.config/alvidaa/tv.json`, never the key itself.
 
-It downloads the latest release, checks it against the published checksum and
-asks before changing anything. It then returns to stock Home, installs the new
+It downloads the latest release, checks that it was signed with an
+[alvidaa release key](../../backends/directfb-launcher/release-keys/README.md)
+and asks before changing anything. It then returns to stock Home, installs the new
 version, starts it and waits for its first picture. If that fails, it puts the
 previous version back and starts that instead. Your settings, apps and boot hook
 are kept. Expect stock Home on screen for about a minute.
 
-- **Go back to an older release:** `./alvidaa update --release v4.2`. Releases
-  before v4.2 have not been tested with this command.
+- **Go back to an older release:** `./alvidaa update --release <tag>` installs
+  any older signed release (`v4.3` and later). For earlier unsigned releases
+  such as `v4.1`, download the bundle manually and use `disable`, `upgrade`,
+  and `enable`.
 - **If the update is interrupted:** the launcher stays off and the TV uses stock
   Home. Run the same command again to finish.
 - **TVs that restore stock Home by rebooting** (MTK9655) are not supported,
   because the check cannot continue across a reboot. Use the installer's
   `disable`, `upgrade` and `enable` actions.
+
+### From the TV
+
+From v4.3 on, **Home settings → Software update** installs later releases without
+a computer. Choose **Check now**, then **Install**.
+
+- The TV downloads the release while Home stays open, and checks the same
+  signature. If you open an app, it waits until you are back on Home.
+- Home then closes for about a minute. If the new version does not start or keeps
+  crashing, the previous one returns and a message says why.
+- Home asks GitHub for the latest version once a day. It never installs by
+  itself. Turn **Check every day** off to stop the daily request.
+- The row is missing on TVs that cannot check signatures, and on those that
+  restore stock Home by rebooting. Update those from a computer.
+- If the TV loses power during the switch and Home does not come back, run
+  `./alvidaa update` on a computer.
 
 ## Restore stock Home
 

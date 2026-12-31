@@ -36,6 +36,7 @@ jobs:
 
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # Normally about 5; a hung test would otherwise run for 6 hours.
     steps:
       - uses: actions/checkout@v4
 
@@ -87,6 +88,7 @@ jobs:
           python3 -m unittest \
             backends/directfb-launcher/test_supervisor_broker.py \
             backends/directfb-launcher/test_supervisor_lifecycle.py \
+            backends/directfb-launcher/test_supervisor_update.py \
             backends/directfb-launcher/test_install_standalone.py \
             backends/directfb-launcher/test_native_hotkeys.py \
             backends/directfb-launcher/test_native_navigation.py \

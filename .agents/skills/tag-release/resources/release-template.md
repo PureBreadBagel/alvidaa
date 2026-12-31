@@ -1,90 +1,58 @@
-# alvidaa {{VERSION}} — {{THEMATIC_TITLE}} Latest
-@{{RELEASE_AUTHOR}} {{RELEASE_AUTHOR}} released this {{RELEASE_AGE}}  
-Immutable release. Only release title and notes can be modified.  
-**{{VERSION}}**  
-[`{{SHORT_COMMIT}}`](https://github.com/carteakey/alvidaa/commit/{{SHORT_COMMIT}})  
-### alvidaa {{VERSION}}
+**Since {{PREV_VERSION}}**: {{COMMITS_COUNT}} commits · {{PRS_COUNT}} PRs · {{FILES_CHANGED}} files changed · {{CONTRIBUTORS_COUNT}} contributors · [Full changelog](https://github.com/carteakey/alvidaa/compare/{{PREV_VERSION}}...{{VERSION}})
 
-**Release Date:** {{RELEASE_DATE}}  
-**Since {{PREV_VERSION}}:** ~{{COMMITS_COUNT}} commits · ~{{PRS_COUNT}} merged PRs · {{FILES_CHANGED}} files changed · ~{{INSERTIONS}} insertions · ~{{DELETIONS}} deletions · {{CONTRIBUTORS_COUNT}} contributors
+> **Native Launcher users:** {{NATIVE_CALLOUT}} External Launcher users don't need the bundles below.
 
-> **{{THEMATIC_TITLE}}** {{NARRATIVE_PROSE_PARAGRAPH}}
+### Highlights
 
----
+**Native Launcher & Updates**
+- **{{HIGHLIGHT_1_TITLE}}** — {{HIGHLIGHT_1_BODY}} ({{PR_1}})
+- **{{HIGHLIGHT_2_TITLE}}** — {{HIGHLIGHT_2_BODY}} ({{PR_2}} — {{AUTHOR_2}})
 
-### ✨ Highlights
+**External Launcher & Research**
+- **{{HIGHLIGHT_3_TITLE}}** — {{HIGHLIGHT_3_BODY}} ({{PR_3}})
 
-- **{{HIGHLIGHT_TITLE_1}}** — {{HIGHLIGHT_BODY_1}} ({{PR_OR_ISSUE_1}} — {{CONTRIBUTORS_1}})
-- **{{HIGHLIGHT_TITLE_2}}** — {{HIGHLIGHT_BODY_2}} ({{PR_OR_ISSUE_2}} — {{CONTRIBUTORS_2}})
-- **{{HIGHLIGHT_TITLE_3}}** — {{HIGHLIGHT_BODY_3}} ({{PR_OR_ISSUE_3}} — {{CONTRIBUTORS_3}})
-- **{{HIGHLIGHT_TITLE_4}}** — {{HIGHLIGHT_BODY_4}} ({{PR_OR_ISSUE_4}} — {{CONTRIBUTORS_4}})
-- **{{HIGHLIGHT_TITLE_5}}** — {{HIGHLIGHT_BODY_5}} ({{PR_OR_ISSUE_5}} — {{CONTRIBUTORS_5}})
+### Upgrade (Native Launcher)
 
----
+```sh
+{{PRIMARY_UPGRADE_COMMAND}}
+```
 
-### ⚠️ Upgrade notes
+<details>
+<summary>Upgrade caveats, limits, testing disclosures & manual verification</summary>
 
-- **{{UPGRADE_NOTE_1_TITLE}}:** {{UPGRADE_NOTE_1_BODY}}
-- **{{UPGRADE_NOTE_2_TITLE}}:** {{UPGRADE_NOTE_2_BODY}}
-- **Verified Boot Invariant:** Verified boot remains locked and green. Writes are strictly confined to `/var/local` and volatile memory. Never write to read-only partitions or touch `/OAD` staging directories.
-- **Sanitized Secrets:** No credentials, private keys, MACs, or raw RFC1918 IPs may be published.
+- **Caveats & unsupported models:** {{UPGRADE_CAVEATS}}
+- **What was tested:** {{TESTING_DISCLOSURE}}
+- **Trust & safety:** Own TV only; verified boot stays intact and changes stay in writable storage.
+- **Manual signature check:** Put all release files (`*-armv7.tar.gz`, `alvidaa-release.json`, `.sig`) in one folder and run:
+  ```sh
+  python3 backends/directfb-launcher/tv-runner/install-standalone.py verify-release <folder> --release {{VERSION}}
+  ```
 
----
+</details>
 
-### 📺 Launcher, Native UI & Display Lanes
+<details>
+<summary>Prebuilt ARMv7 bundles (4 archives + signed manifest)</summary>
 
-- **{{LANE_ITEM_1}}** — {{LANE_ITEM_1_DETAILS}}
-- **{{LANE_ITEM_2}}** — {{LANE_ITEM_2_DETAILS}}
+| Asset | Contents |
+| --- | --- |
+| `alvidaa-directfb-armv7.tar.gz` | Native Launcher and supervisor |
+| `alvidaa-launchers-armv7.tar.gz` | Alternate launchers: `tvos-exec`, `deskbox-exec`, `fmtv-exec` |
+| `launcher-starter-armv7.tar.gz` | Prebuilt sample launcher |
+| `native-app-starter-armv7.tar.gz` | Prebuilt sample native app |
+| `alvidaa-release.json` + `.sig` | Signed list of release version and SHA-256 checksums |
 
----
+New to the Native Launcher? Find your model and firmware in the [Compatibility Explorer](https://carteakey.github.io/alvidaa/docs/compatibility.html), then follow the [setup guide](https://github.com/carteakey/alvidaa/blob/main/docs/launcher/NATIVE-LAUNCHER.md).
 
-### 🧠 Research, Exploits & Root Chains
+</details>
 
-- **{{EXPLOIT_ITEM_1}}** — {{EXPLOIT_ITEM_1_DETAILS}}
-- **{{EXPLOIT_ITEM_2}}** — {{EXPLOIT_ITEM_2_DETAILS}}
+### New Model Reports ({{TOTAL_BUILDS}} builds · {{TOTAL_GUIDES}} guides)
 
----
+| Model | Firmware | SoC | Result | Reporter |
+| --- | --- | --- | --- | --- |
+| {{MODEL_1}} | `{{FW_1}}` | {{SOC_1}} | {{RESULT_1}} | {{REPORTER_1}} |
 
-### 🔌 Bridge, Daemons & RemoteNow Protocol
+### Other Changes
 
-- **{{BRIDGE_ITEM_1}}** — {{BRIDGE_ITEM_1_DETAILS}}
-- **{{BRIDGE_ITEM_2}}** — {{BRIDGE_ITEM_2_DETAILS}}
+- {{SMALLER_FIXES_AND_DOCS_ROLLUP}}
 
----
-
-### 🛡️ Security, Secrets & Privacy
-
-- **{{SECURITY_ITEM_1}}** — {{SECURITY_ITEM_1_DETAILS}}
-- **{{SECURITY_ITEM_2}}** — {{SECURITY_ITEM_2_DETAILS}}
-
----
-
-### 🛠️ Developer Tooling, CI & Integrity
-
-- **{{TOOLING_ITEM_1}}** — {{TOOLING_ITEM_1_DETAILS}}
-- **{{TOOLING_ITEM_2}}** — {{TOOLING_ITEM_2_DETAILS}}
-
----
-
-### 🐛 Notable Bug Fixes
-
-- {{BUG_FIX_1}} ({{PR_OR_COMMIT_1}} — {{CONTRIBUTOR_1}}).
-- {{BUG_FIX_2}} ({{PR_OR_COMMIT_2}} — {{CONTRIBUTOR_2}}).
-
----
-
-### 👥 Contributors
-
-#### Core Team
-- **[@carteakey](https://github.com/carteakey) (Kartikey Chauhan)** — Architectural direction, primary research, bridge daemons, and release management (~{{CORE_COMMITS}} commits).
-
-#### Major Contributors
-- **[@Contributor1](https://github.com/Contributor1)** — {{CONTRIBUTIONS_1}}
-- **[@Contributor2](https://github.com/Contributor2)** — {{CONTRIBUTIONS_2}}
-
-#### Community Researchers & Reporters
-- Community reporters from GitHub and Reddit: {{COMMUNITY_LIST}}
-
----
-
-**Full Changelog:** [`{{PREV_VERSION}}...{{VERSION}}`](https://github.com/carteakey/alvidaa/compare/{{PREV_VERSION}}...{{VERSION}})
+**Contributors:** {{CONTRIBUTORS_INLINE_LIST}}

@@ -1,14 +1,14 @@
 ---
 name: tag-release
-description: Tag new releases for alvidaa and draft canonical release notes in the Hermes "Hearth" release format. Use whenever preparing a new release, tagging a version in git, compiling changelogs from git history and inventory.json, or rolling up merged PRs, community reports, and architectural milestones.
+description: Tag new releases for alvidaa and draft concise, high-detail release notes with plain descriptive titles. Use whenever preparing a new release, tagging a version in git, compiling changelogs from git history and inventory.json, or rolling up merged PRs, community reports, and architectural milestones.
 ---
 
 # Tagging a Release (`tag-release`)
 
 This skill documents the complete, rigorous procedure for compiling release
 notes, executing pre-flight integrity verification, and cutting an annotated git
-tag for `alvidaa` following the poetic, high-density **Hermes "Hearth"**
-release format.
+tag for `alvidaa` using a concise, high-detail release format with plain
+descriptive titles (no poetic or mythic codenames).
 
 ---
 
@@ -75,36 +75,30 @@ The script automatically computes:
 
 ---
 
-## 3. Draft Release Notes in the Hermes "Hearth" Format
+## 3. Draft Release Notes
 
-Copy the template from [`resources/release-template.md`](./resources/release-template.md) or review the reference release [`examples/v2.0-hearth-release.md`](./examples/v2.0-hearth-release.md).
+Copy the template from [`resources/release-template.md`](./resources/release-template.md) and review the formatting rules in [`references/hermes-format-spec.md`](./references/hermes-format-spec.md).
 
-For deep structural criteria, consult [`references/hermes-format-spec.md`](./references/hermes-format-spec.md).
+### Naming & Tightness Rules
+
+- **Plain descriptive title:** `alvidaa vX.Y — <2–3 headline features>` (e.g. `alvidaa v4.3 — On-TV Updates, Guided Setup & Ambilight`). Never use poetic, mythic, or "Hearth" codenames.
+- **No narrative filler:** Skip opening prose paragraphs that repeat the highlights. Start with one compact metric line + a one-line upgrade callout if users need to act.
+- **Say each fact once:** Do not repeat the same feature across intro, highlights, upgrade notes, and bundles.
+- **Keep detail without vertical bloat:** Use compact Markdown tables for new model reports, and fold secondary caveats, testing disclosures, manual verification commands, and the standard ARMv7 bundle table into collapsible `<details>` blocks. Keep the primary upgrade command visible.
 
 ### Required Document Sections
 
-1. **Header & Metadata Block**:
-   - Project name, version, and poetic release title.
-   - Immutability disclaimer and commit SHA link.
-   - Release date and precise metric summary.
-2. **Thematic Dedication Narrative**:
-   - 1–2 paragraphs framing the conceptual transition from the previous release to the present milestone (e.g. from single-device prototype to multi-lane living room).
-3. **✨ Highlights**:
-   - 6–10 major breakthroughs with bold titles, concise mechanical summaries, and contributor/@mention citations.
-4. **⚠️ Upgrade Notes**:
-   - Breaking path migrations, schema updates, and non-negotiable safety rules ([`references/alvidaa-safety-invariants.md`](./references/alvidaa-safety-invariants.md)).
-5. **Subsystem Breakdowns**:
-   - `📺 Launcher, Native UI & Display Lanes`
-   - `🧠 Research, Exploits & Root Chains`
-   - `🔌 Bridge, Daemons & RemoteNow Protocol`
-   - `🛡️ Security, Disclosure & Privacy`
-   - `🛠️ Developer Tooling, CI & Integrity`
-6. **🐛 Notable Bug Fixes**:
-   - Discrete operational and kernel-level fixes with PR/commit links.
-7. **👥 Contributors**:
-   - Tiered breakdown: Core Team, Major Contributors, and Community Researchers.
-8. **Full Changelog**:
-   - Direct GitHub comparison link (`<prev>...<curr>`).
+1. **Metrics & Callout**:
+   - Single-line diff summary (`Since <prev>: N commits · P PRs · F files changed · C contributors · Full changelog`).
+   - One-line callout telling Native vs External Launcher users whether they need the bundles or a computer upgrade.
+2. **Highlights**:
+   - Grouped bullets (e.g. **Native Launcher & Updates**, **External Launcher & Discovery**) with bold headlines, concrete mechanical details, and PR/author citations.
+3. **Upgrade**:
+   - Visible 1–2 line upgrade command, followed by `<details>` blocks for caveats, testing disclosures, safety invariants ([`references/alvidaa-safety-invariants.md`](./references/alvidaa-safety-invariants.md)), manual signature verification, and prebuilt ARMv7 bundle contents.
+4. **New Model Reports** *(when present)*:
+   - Compact table (`Model | Firmware | SoC | Result | Reporter`) plus updated matrix totals.
+5. **Other Changes & Contributors**:
+   - Brief bullet rollup of smaller fixes/docs/community links, followed by a single-line contributor list.
 
 ---
 
@@ -115,31 +109,34 @@ Once the release notes are drafted and verified:
 ```sh
 # 1. Stage and commit any release documentation or tooling changes
 git add .
-git commit -m "release: v2.0 — The Three Lanes Release notes and tooling"
+git commit -m "release: vX.Y — <Short Feature Summary>"
 
 # 2. Run final pre-flight verification
 ./scripts/check.sh
 
 # 3. Create the annotated git tag
-git tag -a v2.0 -m "alvidaa v2.0 — The Three Lanes Release
+git tag -a vX.Y -m "alvidaa vX.Y — <Short Feature Summary>
 
-Lane 3 native launcher inside the vendor engine, on-TV Go bridge daemon,
-16 model guides across 5 SoC architectures, automated zero-leak
-sanitization, and verified boot-safe teardowns."
+<2-3 sentence plain summary of what shipped.>"
 
 # 4. Verify tag creation
-git tag -n99 -l v2.0
-git show v2.0 --stat
+git tag -n99 -l vX.Y
+git show vX.Y --stat
 ```
 
 Pushing the tag runs the `directfb-bundle` workflow. It builds all four ARMv7
 archives with `scripts/build-release.sh` and attaches them, with checksums, to a
-**draft** release. Replace the generated notes with yours, then publish it:
+**draft** release. Sign it, replace the generated notes with yours, then publish:
 
 ```sh
+scripts/sign-release.sh v2.0   # the maintainer runs this and types the key password
 gh release edit v2.0 --title "alvidaa v2.0 — <Release Title>" --notes-file <notes.md>
 gh release edit v2.0 --draft=false --latest
 ```
+
+Sign before publishing: `./alvidaa update` refuses unsigned releases after v4.2,
+and the script won't change a published one. An agent must never ask for the key
+password. See [release keys](../../../backends/directfb-launcher/release-keys/README.md).
 
 If a release for the tag already exists, the workflow leaves it unchanged. To
 test the build without a tag, run `gh workflow run directfb-bundle.yml`.

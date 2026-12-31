@@ -15,7 +15,7 @@ const NATIVE_SLUG_RE=/^[a-z0-9_-]{1,32}$/;
 
 // Behavioral P1015 contract simulator, NOT an ARM/firmware emulator.
 class TVEmulator extends EventEmitter {
-  constructor({binary, fault='none', launchTimeoutMs=1500, alvidaa=false, assets, stateDirectory, apps, catalog, artRoot, tvdSocket, launchersDir}={}) {
+  constructor({binary, fault='none', launchTimeoutMs=1500, startTimeoutMs=5000, alvidaa=false, assets, stateDirectory, apps, catalog, artRoot, tvdSocket, launchersDir}={}) {
     super();
     assert.ok(['none','parental','consent','resources','timeshift','create','release',
       'reject','admission-timeout','activation-timeout','stale-state','wrong-app','wrong-generation',
@@ -25,7 +25,7 @@ class TVEmulator extends EventEmitter {
     try { this.binary=binary||build(this.directory,{alvidaa}); }
     catch(error){fs.rmSync(this.directory,{recursive:true,force:true});throw error;}
     this.image=path.join(this.directory,'frame.bmp');
-    this.fault=fault;this.launchTimeoutMs=launchTimeoutMs;
+    this.fault=fault;this.launchTimeoutMs=launchTimeoutMs;this.startTimeoutMs=startTimeoutMs;
     this.abort=new AbortController();this.log=[];this.sequence=0;this.revision=0;
     this.phase='starting';this.owner=null;this.generation=0;this.selected=0;this.frames=0;this.displayReady=false;
     this.source={kind:'source',sourceId:'idle'};this.returns=[];
@@ -141,7 +141,7 @@ class TVEmulator extends EventEmitter {
       const input=createInterface({input:child.stdout});
       child.stdin.on('error',error=>{if(error.code!=='EPIPE')this.record({event:'display-input-error',failure:error.message});});
       child.stderr.on('data',data=>{stderr=(stderr+data).slice(-2048);});
-      startTimer=setTimeout(()=>{this.record({event:'display-start-timeout'});cancel();},5000);
+      startTimer=setTimeout(()=>{this.record({event:'display-start-timeout'});cancel();},this.startTimeoutMs);
       input.on('line',line=>{
         let message;try{message=JSON.parse(line);}catch{cancel();return;}
         if(message.event==='frame') {

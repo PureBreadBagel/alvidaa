@@ -1051,10 +1051,10 @@ class InstallStandaloneTests(unittest.TestCase):
         ui_v2 = self.root / 'ui_v2'
         make_candidate_dir(ui_v2, 'native-replacement-fmtv', b'\x7fELF-mock-ui-v2')
 
-        def update(ui=ui_v2, confirm=lambda _q: True):
+        def update(ui=ui_v2, confirm=lambda _q: True, **options):
             with patch.object(mod, 'LAUNCHER_SETTLE_S', 0), contextlib.redirect_stderr(io.StringIO()):
                 return mod.do_update(install, ui, self.sup_dir, self.assets_dir, tv, guard,
-                                     release='v9.9', confirm=confirm)
+                                     release='v9.9', confirm=confirm, **options)
         return tv, install, update
 
     def _tree(self) -> dict:
@@ -1090,6 +1090,21 @@ class InstallStandaloneTests(unittest.TestCase):
         self.assertEqual(self._tree(), before)
         self.assertEqual(tv.calls, ['restore', 'start', 'restore', 'start'])
         self.assertTrue(tv.running)
+
+    def test_update_restores_the_previous_version_when_home_keeps_crashing(self) -> None:
+        tv, install, update = self._update_fixture()
+        before, start = self._tree(), tv.start_launcher
+
+        def crash_loop(install_dir):
+            start(install_dir)
+            if tv.read_bytes(f'{install}/bin/alvidaa-ui') == b'\x7fELF-mock-ui-v2':
+                tv.log += b'{"stage":"launcher-restart"}\n'
+
+        with patch.object(tv, 'start_launcher', side_effect=crash_loop):
+            res = update()
+        self.assertEqual((res['ok'], res['rolledBack']), (False, True))
+        self.assertIn('stopped just after starting', res['reason'])
+        self.assertEqual(self._tree(), before)
 
     def test_interrupted_update_keeps_the_good_copy_and_stays_enabled(self) -> None:
         tv, install, update = self._update_fixture(broken=b'\x7fELF-mock-ui-v2')
@@ -1128,25 +1143,94 @@ class InstallStandaloneTests(unittest.TestCase):
             update()
         self.assertEqual(self._tree(), before)
 
-    def test_release_download_is_checked_against_its_checksum(self) -> None:
-        name, data = self.mod.DEFAULT_BUNDLE_PATH.name, b'bundle'
-        files = {'https://x/b': data, 'https://x/s': f'{hashlib.sha256(data).hexdigest()}  {name}\n'.encode()}
-        asked = []
+    def _release_fixture(self, tag: str = 'v9.9'):
+        """A signed release in a fake GitHub, trusted through a throwaway key."""
+        keys, files = self.root / 'trusted', self.root / 'release'
+        keys.mkdir()
+        files.mkdir()
+        for name in ('main', 'stranger'):
+            subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256',
+                            '-out', str(self.root / f'{name}.key')], check=True, capture_output=True)
+        subprocess.run(['openssl', 'pkey', '-in', str(self.root / 'main.key'), '-pubout',
+                        '-out', str(keys / 'main.pub')], check=True, capture_output=True)
+        bundle = files / self.mod.DEFAULT_BUNDLE_PATH.name
+        bundle.write_bytes(b'bundle')
+        (files / f'{bundle.name}.sha256').write_text(f'{hashlib.sha256(b"bundle").hexdigest()}  {bundle.name}\n')
+        served = {'tag': tag}
+
+        def sign(key='main', release=tag):
+            self.mod.write_release_manifest(files, release)
+            manifest = files / self.mod.RELEASE_MANIFEST
+            subprocess.run(['openssl', 'dgst', '-sha256', '-sign', str(self.root / f'{key}.key'),
+                            '-out', f'{manifest}.sig', str(manifest)], check=True, capture_output=True)
 
         def fake_open(req, timeout):
-            asked.append(req.full_url)
-            body = files.get(req.full_url) or json.dumps({'tag_name': 'v9.9', 'assets': [
-                {'name': name, 'browser_download_url': 'https://x/b'},
-                {'name': f'{name}.sha256', 'browser_download_url': 'https://x/s'}]}).encode()
-            return io.BytesIO(body)
+            if req.full_url.startswith(self.mod.RELEASES_API):
+                return io.BytesIO(json.dumps({'tag_name': served['tag'], 'assets': [
+                    {'name': f.name, 'browser_download_url': f'https://x/{f.name}'} for f in files.iterdir()]}).encode())
+            return io.BytesIO((files / req.full_url.rsplit('/', 1)[1]).read_bytes())
 
-        with patch.object(self.mod.urllib.request, 'urlopen', fake_open):
-            tag, bundle = self.mod.fetch_release_bundle(None, self.root)
-            self.assertEqual((tag, bundle.read_bytes()), ('v9.9', data))
-            self.assertTrue(asked[0].endswith('/releases/latest'))
-            files['https://x/b'] = b'tampered'
-            with self.assertRaisesRegex(SystemExit, 'checksum'):
-                self.mod.fetch_release_bundle('v9.9', self.root)
+        for patcher in (patch.object(self.mod, 'RELEASE_KEYS_DIR', keys),
+                        patch.object(self.mod.urllib.request, 'urlopen', fake_open)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        sign()
+        return files, bundle, served, sign
+
+    def test_signed_release_is_accepted_and_every_forgery_refused(self) -> None:
+        files, bundle, served, sign = self._release_fixture()
+        dest = self.root / 'dl'
+        dest.mkdir()
+        fetch = self.mod.fetch_release_bundle
+        self.assertEqual(fetch(None, dest)[0], 'v9.9')
+        self.mod.verify_release_dir(files, 'v9.9')
+        (dest / bundle.name).unlink()
+
+        def refused(message, tag=None):
+            with self.assertRaisesRegex(SystemExit, message):
+                fetch(tag, dest)
+            self.assertEqual(list(dest.iterdir()), [])
+
+        # Swapped bundle, even with a matching plain checksum file.
+        bundle.write_bytes(b'evil')
+        (files / f'{bundle.name}.sha256').write_text(f'{hashlib.sha256(b"evil").hexdigest()}  {bundle.name}\n')
+        refused('does not match')
+        with self.assertRaisesRegex(SystemExit, 'signed checksum'):
+            self.mod.verify_release_dir(files, 'v9.9')
+        self.mod.write_release_manifest(files, 'v9.9')  # Edited list, old signature.
+        refused('not signed by a trusted')
+        sign(key='stranger')
+        refused('not signed by a trusted')
+        bundle.write_bytes(b'bundle')
+        sign(release='v9.8')  # A genuine older release relabelled as the latest.
+        refused("signed file is for 'v9.8'")
+        served['tag'] = 'v9.8'
+        refused('Asked for v9.9 but got v9.8', tag='v9.9')
+        served['tag'] = 'v9.9'
+        (files / f'{self.mod.RELEASE_MANIFEST}.sig').unlink()
+        refused('v9.9 is not signed')
+
+    def test_unsigned_v4_2_installs_only_when_named(self) -> None:
+        files, bundle, _served, _sign = self._release_fixture('v4.2')
+        (files / f'{self.mod.RELEASE_MANIFEST}.sig').unlink()
+        with self.assertRaisesRegex(SystemExit, '--release v4.2'):
+            self.mod.fetch_release_bundle(None, self.root)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.mod.fetch_release_bundle('v4.2', self.root)[0], 'v4.2')
+            bundle.write_bytes(b'evil')
+            with self.assertRaisesRegex(SystemExit, 'does not match'):
+                self.mod.fetch_release_bundle('v4.2', self.root)
+
+    def test_update_refuses_an_older_release_unless_it_was_named(self) -> None:
+        tv, install, update = self._update_fixture()
+        update()  # Records v9.9.
+        manifest = json.loads(tv.read_bytes(f'{install}/manifest.json'))
+        tv.write_bytes(f'{install}/manifest.json', json.dumps({**manifest, 'release': 'v9.10'}).encode(), 0o644)
+        before = self._tree()
+        with self.assertRaisesRegex(SystemExit, 'v9.9 is older than the installed v9.10'):
+            update(ui=self.ui_dir)
+        self.assertEqual(self._tree(), before)
+        self.assertTrue(update(ui=self.ui_dir, allow_older=True)['updated'])
 
     def test_saved_connection_round_trip_holds_paths_only(self) -> None:
         key = self.root / 'key'

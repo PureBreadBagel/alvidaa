@@ -849,7 +849,9 @@ static int native_action(void*,int kind,const char* id,int physical) {
     // The journey admits only its current step's target at that step's generation.
     if(journey_trial&&(kind>1||!id||journey_state.target!=id||!native_gesture||session->generation()!=journey_state.generation))return 0;
     bool owned=native_ui&&session&&session->state()==NativeSession::Drawing&&application->focused()&&!application->cancelled();
+    if(owned&&kind==8)return dprintf(3,"{\"stage\":\"update-check\"}\n")>0?1:0;
     if(!physical||!owned||!id)return 0;
+    if(kind==9)return native_gesture&&dprintf(3,"{\"stage\":\"update-apply\"}\n")>0?1:0;
     if(kind==1)return native_source_select(id,owned)?1:0;
     if(kind==2&&strcmp(id,"stock-settings")==0)return native_stock_settings_handoff(owned)?1:0;
     if(kind==7)return native_launcher_swap_handoff(id,owned)?1:0;

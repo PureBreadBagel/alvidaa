@@ -1569,6 +1569,76 @@ int main(int argc, char** argv) {
         }
     }
 
+    // 15. Home settings -> Software update: hidden without update.json, daily check, install only on a key press.
+    {
+        struct Ctx { std::string spoken; std::vector<std::pair<Action, bool>> calls; } ctx;
+        const std::string sdir = state_root + "/update";
+        assert(mkdir(sdir.c_str(), 0700) == 0);
+        int afd = open(assets_dir.c_str(), O_RDONLY | O_DIRECTORY);
+        int sfd = open(sdir.c_str(), O_RDONLY | O_DIRECTORY);
+        Hooks hooks;
+        hooks.context = &ctx;
+        hooks.announce = [](void* p, const std::string& t) { static_cast<Ctx*>(p)->spoken = t; };
+        hooks.action = [](void* p, Action what, const std::string&, bool physical) {
+            static_cast<Ctx*>(p)->calls.push_back({what, physical});
+            return true;
+        };
+        const int64_t wall = 1796216700000LL;
+        uint64_t now = 60000;
+        auto publish = [&](const std::string& available, const std::string& phase, const std::string& message, int64_t at) {
+            const std::string tmp = sdir + "/update.tmp";
+            std::ofstream(tmp) << "{\"schema\":1,\"installed\":\"v4.3\",\"available\":\"" << available << "\",\"phase\":\"" << phase
+                               << "\",\"message\":\"" << message << "\",\"at\":" << at << "}";
+            assert(chmod(tmp.c_str(), 0600) == 0 && rename(tmp.c_str(), (sdir + "/update.json").c_str()) == 0);
+        };
+        Shell ui(afd, sfd, hooks);
+        ui.resume(now, wall);
+        assert(ui.catalog(R"({"apps":[{"id":"42","name":"Plex","launchable":true}],"inputs":[{"id":"9","name":"HDMI 3","connected":true}]})"));
+        ui.tick(now += 1100, wall);
+        ui.tick(now += 120000, wall);
+        assert(ctx.calls.empty());  // A TV that cannot update itself never asks.
+
+        publish("", "idle", "", 0);
+        ui.tick(now += 1100, wall);
+        assert(ctx.calls.size() == 1 && ctx.calls[0].first == CheckUpdate && !ctx.calls[0].second);
+        ctx.spoken.clear();
+        publish("", "idle", "No internet", wall - 1);
+        ui.tick(now += 1100, wall);
+        assert(ctx.spoken.empty());  // A failed daily check stays quiet.
+        publish("v4.4", "idle", "", wall);
+        ui.tick(now += 1100, wall);
+        assert(ctx.spoken == "v4.4 is available in Home settings");
+        ui.tick(now += 7200000, wall + 7200000);
+        assert(ctx.calls.size() == 1);  // Once a day.
+        ui.tick(now += 1100, wall + 90000000);
+        assert(ctx.calls.size() == 2 && ctx.calls[1].first == CheckUpdate);
+
+        tap(ui, Down, now); tap(ui, Right, now); tap(ui, Right, now); tap(ui, Select, now);
+        for (int i = 0; i < 12; ++i) tap(ui, Down, now);
+        assert(ctx.spoken == "Software update v4.4 available");
+        tap(ui, Select, now);
+        assert(ctx.calls.size() == 2);  // Opening the page installs nothing.
+        tap(ui, Select, now);
+        assert(ctx.calls.size() == 3 && ctx.calls[2].first == InstallUpdate && ctx.calls[2].second);
+        tap(ui, Select, now);
+        assert(ctx.calls.size() == 3);  // Already running.
+        publish("v4.4", "failed", "Not enough free space on the TV", wall + 90000001);
+        ui.tick(now += 1100, wall + 90000002);
+        assert(ctx.spoken == "Not enough free space on the TV");
+
+        // Off is stored; on is the absence of the key, which older versions can still read.
+        for (int i = 0; i < 2; ++i) tap(ui, Down, now);
+        tap(ui, Select, now);
+        assert(!read_prefs(sdir).get("alvidaa_update_check").get<bool>());
+        ui.tick(now += 7200000, wall + 200000000);
+        assert(ctx.calls.size() == 3);
+        tap(ui, Select, now);
+        assert(!read_prefs(sdir).contains("alvidaa_update_check"));
+        tap(ui, Back, now);
+        assert(ctx.spoken.find("Software update") == 0);
+        close(afd); close(sfd);
+    }
+
     std::cout << "parity tests passed\n";
     return 0;
 }

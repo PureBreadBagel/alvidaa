@@ -16,7 +16,9 @@ before making changes.
 
 ## Development
 
-Start with the [architecture](launcher/LANES.md) and [contribution guide](../CONTRIBUTING.md).
+See the [proposed roadmap](project/ROADMAP.md) for priorities, the
+[architecture](launcher/LANES.md) for how the launchers work, and the
+[contribution guide](../CONTRIBUTING.md) for how to help.
 
 | Component | Source and reference |
 |---|---|

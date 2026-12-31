@@ -14,6 +14,7 @@
 #include "native_apps.hpp"
 #include "process_guard.hpp"
 #include "sha256.hpp"
+#include "updater.hpp"
 #include "../fmtv_pipe_host.hpp"
 #include "../launcher_protocol.hpp"
 
@@ -152,6 +153,8 @@ struct CliOptions {
     GuardConfig guard;
     AppPaths app_paths;
     CatalogPaths catalog_paths;
+    UpdaterConfig update;
+    std::vector<std::string> args;
 
     CliOptions()
         : apm_dir("/usr/local/etc/apm"),
@@ -306,6 +309,8 @@ void print_usage() {
         "  --read-prefs   Snapshot bounded UI preferences from --state (3 if absent)\n"
         "  --status       Print JSON health status without changing TV state\n"
         "  --self-check   Verify SHA-256 and JSON primitives and exit 0\n"
+        "  --update-check Look for a newer signed release\n"
+        "  --update-apply Install it, or put the current version back if it does not start\n"
         "Options:\n"
         "  --profile <path>             Model profile JSON (staged model-profile.json or models.json)\n"
         "  --profile-id <id>            Profile ID to select when --profile points to models.json\n"
@@ -332,6 +337,7 @@ void print_usage() {
 }
 
 bool parse_args(int argc, char** argv, CliOptions& opt) {
+    opt.args.assign(argv, argv + argc);
     // Pre-pass: load --profile / --profile-id first so explicit CLI flags always override it.
     std::string pre_profile, pre_profile_id;
     for (int i = 1; i < argc; ++i) {
@@ -400,6 +406,8 @@ bool parse_args(int argc, char** argv, CliOptions& opt) {
         }
         else if (a == "--status") opt.mode = "status";
         else if (a == "--self-check") opt.mode = "self-check";
+        else if (a == "--update-check") opt.mode = "update-check";
+        else if (a == "--update-apply") opt.mode = "update-apply";
         else if (a == "--profile") { std::string unused; if (!need_val(unused)) return false; }
         else if (a == "--profile-id") { std::string unused; if (!need_val(unused)) return false; }
         else if (a == "--ui") { if (!need_val(opt.ui_binary)) return false; }
@@ -483,6 +491,14 @@ bool parse_args(int argc, char** argv, CliOptions& opt) {
             opt.catalog_paths.backup_path = root + "/brugerInfo.json";
             opt.catalog_paths.locked_path = root + "/lockedAppsData";
             opt.catalog_paths.hotel_path = root + "/hotelLockedApp.txt";
+        } else if (a == "--test-update") {
+            // Host tests: release URL, busybox, openssl, log file, start and settle limits.
+            std::string start, settle;
+            if (!need_val(opt.update.release_url) || !need_val(opt.update.busybox) || !need_val(opt.update.openssl) ||
+                !need_val(opt.update.log_file) || !need_val(start) || !need_val(settle) ||
+                !parse_u64_strict(start, opt.update.start_timeout_ms) ||
+                !parse_u64_strict(settle, opt.update.settle_ms)) return false;
+            opt.update.go_timeout_ms = 15000;
         } else if (a == "--test-relaxed") {
             // Only for unprivileged host simulation tests.
             opt.guard.require_lower_baseline = false;
@@ -503,6 +519,39 @@ bool parse_args(int argc, char** argv, CliOptions& opt) {
             opt.guard.restore_reboot != opt.allow_trial_reboot) return false;
     }
     return !opt.mode.empty() && (!opt.defer_reboot || opt.mode == "restore");
+}
+
+// The install directory when --ui is the installed launcher, else empty.
+std::string update_install_dir(const CliOptions& opt) {
+    const std::string suffix = "/bin/alvidaa-ui";
+    const std::string& ui = opt.ui_binary;
+    if (opt.guard.restore_reboot || opt.trial_deadline_ms || ui.size() <= suffix.size() ||
+        ui.compare(ui.size() - suffix.size(), suffix.size(), suffix) != 0) return "";
+    return ui.substr(0, ui.size() - suffix.size());
+}
+
+// Runs apart from us, because installing stops this supervisor.
+void start_updater(const CliOptions& opt, bool install) {
+    std::vector<std::string> args = opt.args;  // Same profile and paths, different mode.
+    args[0] = update_install_dir(opt) + "/bin/alvidaa-supervisor";
+    std::replace(args.begin() + 1, args.end(), std::string("--run"),
+                 std::string(install ? "--update-apply" : "--update-check"));
+    std::vector<char*> argv;
+    for (std::string& a : args) argv.push_back(&a[0]);
+    argv.push_back(nullptr);
+    pid_t pid = fork();
+    if (pid == 0) {
+        setsid();
+        if (fork() != 0) _exit(0);
+        int null = open("/dev/null", O_RDWR);
+        for (int fd = 0; fd < 3; ++fd) dup2(null, fd);
+        for (int fd = 3; fd < 1024; ++fd) close(fd);
+        signal(SIGTERM, SIG_DFL);
+        signal(SIGPIPE, SIG_DFL);
+        execv(argv[0], argv.data());
+        _exit(127);
+    }
+    if (pid > 0) waitpid(pid, nullptr, 0);
 }
 
 int run_self_check() {
@@ -1363,6 +1412,16 @@ int run_supervisor(const CliOptions& opt) {
                                      opt.guard.ui_uid, opt.catalog_paths.enforce_ownership);
         };
         publish_launchers_snapshot();
+        const std::string update_dir = update_install_dir(opt);
+        std::string last_update;
+        auto publish_update_snapshot = [&]() {
+            if (update_dir.empty()) return;
+            const std::string body = update_snapshot(update_dir, opt.guard.boot_state_dir, opt.update.openssl);
+            if (body.empty() || body == last_update) return;
+            if (write_state_snapshot(opt.state_dir, "update", body, opt.guard.ui_uid, opt.catalog_paths.enforce_ownership))
+                last_update = body;
+        };
+        publish_update_snapshot();
         {
             picojson::object lso;
             lso["stage"] = picojson::value(std::string("launcher-selected"));
@@ -2289,6 +2348,10 @@ int run_supervisor(const CliOptions& opt) {
 
             if (first_frame && native_drawing && !broker.is_native() && !native_runner.is_active() &&
                 now >= next_catalog_ms) {
+                publish_update_snapshot();
+                // Home is on screen, so a downloaded update may close it now.
+                if (last_update.find("\"phase\":\"ready\"") != std::string::npos)
+                    write_atomic_file(update_go_path(opt.guard.boot_state_dir), "go\n", 0600);
                 if (catalog.refresh()) {
                     ++catalog_revision;
                     publish_launchers_snapshot();
@@ -2499,6 +2562,12 @@ int run_supervisor(const CliOptions& opt) {
                                     write_all_best_effort(
                                         fd6_w, "native-app-removed " + app_id + (ok ? " ok\n" : " failed\n"));
                                 }
+                            }
+                        } else if (stage == "update-check" || stage == "update-apply") {
+                            if (ready && native_drawing && !update_dir.empty()) {
+                                emit_stage(stage.c_str());
+                                start_updater(opt, stage == "update-apply");
+                                next_catalog_ms = monotonic_ms() + 300;
                             }
                         } else if (stage == "native-app-log") {
                             std::string app_id;
@@ -2879,7 +2948,7 @@ int main(int argc, char** argv) {
             opt.guard.resolved_paths[opt.ui_binary] = real;
         }
     }
-    if (opt.mode == "run" || opt.mode == "restore") {
+    if (opt.mode == "run" || opt.mode == "restore" || opt.mode.compare(0, 7, "update-") == 0) {
         std::string verified, path_error;
         for (const std::string& path : {opt.guard.boot_state_dir, opt.guard.runtime_dir, opt.guard.pid_file}) {
             if (!path.empty() && !resolve_trusted_path(path, opt.guard.trusted_path_uid, verified, path_error)) {
@@ -2889,6 +2958,13 @@ int main(int argc, char** argv) {
         }
     }
     if (opt.mode == "status") return run_status(opt);
+    if (opt.mode == "update-check" || opt.mode == "update-apply") {
+        opt.update.install_dir = update_install_dir(opt);
+        opt.update.guard = opt.guard;
+        if (opt.update.install_dir.empty() || opt.guard.boot_state_dir.empty() || opt.guard.pid_file.empty()) return 2;
+        Updater updater(opt.update);
+        return opt.mode == "update-check" ? updater.check() : updater.apply();
+    }
     if (opt.mode == "restore") return run_restore(opt);
     if (opt.mode == "run") return run_supervisor(opt);
     print_usage();
