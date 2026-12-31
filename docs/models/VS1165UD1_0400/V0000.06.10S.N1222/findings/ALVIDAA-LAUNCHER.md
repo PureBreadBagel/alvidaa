@@ -329,4 +329,4 @@ Although launcher restoration has been successfully demonstrated, complete remov
 
 The findings presented here are community-reported results from an experimental downstream implementation and do not represent official upstream support.
 
-Made with love and the Purest of Bagels.
+Made with love and the Purest of Bagels!
